@@ -13,6 +13,7 @@ import { Toggle } from "@/components/Toggle";
 import { Button } from "@/components/Button";
 import { RoleGate } from "@/components/RoleGate";
 import { CustomerModal } from "@/components/CustomerModal";
+import { PortalPill } from "@/components/CustomerPortalCard";
 import { useStore } from "@/data/repos/useStore";
 import { authStore } from "@/data/repos/auth";
 import { customersRepo } from "@/data/repos/customers";
@@ -73,6 +74,7 @@ export default function CustomersPage() {
     { key: "phone", header: "Phone", render: (c) => c.phone },
     { key: "active", header: "Active jobs", render: (c) => c.activeJobs },
     { key: "last", header: "Last job", render: (c) => <span className="t-sub">{c.lastJobAt}</span> },
+    { key: "portal", header: "Portal", render: (c) => <PortalPill status={c.portalStatus} /> },
     {
       key: "notify",
       header: "Email on complete",
@@ -104,7 +106,7 @@ export default function CustomersPage() {
 
   function exportExcel() {
     downloadXlsx("a3tranz-customers.xlsx", [
-      ["Company", "Primary contact", "Email", "Phone", "Active jobs", "Last job", "Email on complete", "Customer since"],
+      ["Company", "Primary contact", "Email", "Phone", "Active jobs", "Last job", "Portal", "Email on complete", "Customer since"],
       ...filtered.map((c) => [
         c.name,
         c.contactName,
@@ -112,6 +114,7 @@ export default function CustomersPage() {
         c.phone,
         c.activeJobs,
         c.lastJobAt,
+        c.portalStatus,
         c.notifyOnComplete ? "Yes" : "No",
         c.customerSince,
       ]),
@@ -162,6 +165,7 @@ export default function CustomersPage() {
                   <th>Phone</th>
                   <th>Active jobs</th>
                   <th>Last job</th>
+                  <th>Portal</th>
                   <th>Email on complete</th>
                   <th></th>
                 </tr>
@@ -174,6 +178,7 @@ export default function CustomersPage() {
                     <td><Skeleton width="50%" /></td>
                     <td><Skeleton width={24} /></td>
                     <td><Skeleton width="50%" /></td>
+                    <td><Skeleton width={60} /></td>
                     <td><Skeleton width={36} /></td>
                     <td></td>
                   </tr>

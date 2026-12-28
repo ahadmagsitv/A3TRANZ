@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   MailCheck,
+  Receipt,
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { PhotoThumb } from "@/components/PhotoThumb";
@@ -15,6 +16,8 @@ import { StatusPill } from "@/components/StatusPill";
 import { JobTypeChip } from "@/components/JobTypeChip";
 import { NumbersOnJobCard } from "@/components/NumbersOnJobCard";
 import { jobsRepo } from "@/data/repos/jobs";
+import { usd } from "@/data/repos/format";
+import { can } from "@/lib/rbac";
 import { evidenceSteps, stepSlots, STEP_TITLES, totalEvidencePhotos } from "@/lib/jobSteps";
 import type { Job } from "@/data/contracts/jobs";
 import type { Customer } from "@/data/contracts/customers";
@@ -176,6 +179,16 @@ export function ApproveJobModal({
           );
         })}
       </div>
+
+      {can(role, "viewInvoices") && (
+        <div className="toast toast-info" style={{ marginBottom: 20 }}>
+          <Receipt />
+          <span>
+            Approving creates this job&rsquo;s invoice as a Draft
+            {job.customerRate === null ? " with no amount, because no customer rate is set. Add it on the invoice." : ` for ${usd(job.customerRate)}, the customer rate.`}
+          </span>
+        </div>
+      )}
 
       <div className="section-lbl" style={{ margin: "0 0 10px" }}>
         Customer email — already sent

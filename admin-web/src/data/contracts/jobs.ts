@@ -93,12 +93,17 @@ export interface Job {
   evidence: EvidencePhoto[];
   timeline: TimelineEvent[];
   inspection: Inspection | null;
+  customerRate: number | null;
+  emailOnStart: boolean;
+  consignment: { id: string; seq: number; total: number } | null;
+  portal: { views: number; lastViewedAt: string | null; liveFrom: string | null; liveTo: string | null } | null;
 }
 
 export interface JobFilter {
   status?: JobStatus;
   driverId?: string;
   priority?: Priority;
+  consignmentId?: string;
   query?: string;
 }
 
@@ -119,6 +124,8 @@ export interface JobDraft {
   truckId: string;
   chassisId: string;
   notifyCustomer: boolean;
+  customerRate: number | null;
+  emailOnStart: boolean;
 }
 
 export interface JobsRepo {

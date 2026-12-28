@@ -9,6 +9,9 @@ import { customersRepo } from "@/data/repos/customers";
 import { fleetRepo } from "@/data/repos/fleet";
 import { driversRepo } from "@/data/repos/drivers";
 import { jobsRepo } from "@/data/repos/jobs";
+import { authStore } from "@/data/repos/auth";
+import { useStore } from "@/data/repos/useStore";
+import { can } from "@/lib/rbac";
 import type { Customer } from "@/data/contracts/customers";
 import type { FleetUnit } from "@/data/contracts/fleet";
 import type { Driver } from "@/data/contracts/drivers";
@@ -76,6 +79,11 @@ export function JobFormModal({
   const [truckId, setTruckId] = useState(job?.truckId ?? "");
   const [chassisId, setChassisId] = useState(job?.chassisId ?? "");
   const [notifyCustomer, setNotifyCustomer] = useState(true);
+  const [emailOnStart, setEmailOnStart] = useState(job?.emailOnStart ?? true);
+  const [customerRate, setCustomerRate] = useState(job?.customerRate?.toFixed(2) ?? "");
+  const user = useStore(authStore);
+  // A consignment's containers exist before anyone is assigned to them.
+  const mayStayUnassigned = Boolean(job?.consignment && !job.driverId);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<File[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -118,13 +126,16 @@ export function JobFormModal({
       deliveryLocation,
       mapQuery,
       startDate,
-      dueDate: dueDate ? `${dueDate}T00:00:00` : "",
+      // Keep the time of day when the date was not touched.
+      dueDate: job && dueDate === job.dueDate.slice(0, 10) ? job.dueDate : dueDate ? `${dueDate}T00:00:00` : "",
       priority,
       price: priceNum,
       legs: legs.map((l, i) => ({ label: LEG_LABELS[i], amount: parseFloat(l.amount) || 0, driverId: effectiveLegDriverId(i) })),
       truckId: effectiveTruckId,
       chassisId: effectiveChassisId,
       notifyCustomer,
+      customerRate: customerRate.trim() ? round2(parseFloat(customerRate)) : null,
+      emailOnStart,
     };
     try {
       const saved =
@@ -259,8 +270,19 @@ export function JobFormModal({
           </select>
         </div>
 
+        {user && can(user.role, "viewInvoices") && (
+          <>
+            <div className="section-lbl" style={{ margin: "22px 0 10px" }}>Customer rate — optional</div>
+            <div className="field">
+              <label htmlFor="job-customer-rate">Invoice amount ($)</label>
+              <input id="job-customer-rate" className="input money" type="number" step="0.01" min="0" value={customerRate} onChange={(e) => setCustomerRate(e.target.value)} placeholder="Not set" />
+              <div className="v2note" style={{ marginTop: 7 }}>What the customer is invoiced for this job. Leave it empty and set the amount on the invoice instead.</div>
+            </div>
+          </>
+        )}
+
         <div className="section-lbl" style={{ margin: "22px 0 10px" }}>
-          Job price
+          Job price — driver pay
         </div>
         <div className="field">
           <label>Total job price</label>
@@ -315,10 +337,10 @@ export function JobFormModal({
                   value={effectiveLegDriverId(i)}
                   onChange={(e) => updateLeg(i, { driverId: e.target.value })}
                   style={{ padding: "8px 12px", fontSize: 13, width: 190 }}
-                  required
+                  required={!mayStayUnassigned}
                 >
-                  <option value="" disabled>
-                    Assign a driver…
+                  <option value="" disabled={!mayStayUnassigned}>
+                    {mayStayUnassigned ? "Unassigned" : "Assign a driver…"}
                   </option>
                   {activeDrivers.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -355,8 +377,8 @@ export function JobFormModal({
         <div className="two">
           <div className="field">
             <label>Vehicle (truck)</label>
-            <select className="select" value={effectiveTruckId} onChange={(e) => setTruckId(e.target.value)} required>
-              <option value="" disabled>
+            <select className="select" value={effectiveTruckId} onChange={(e) => setTruckId(e.target.value)} required={!mayStayUnassigned}>
+              <option value="" disabled={!mayStayUnassigned}>
                 Select a truck…
               </option>
               {trucks.map((u) => (
@@ -369,8 +391,8 @@ export function JobFormModal({
           </div>
           <div className="field">
             <label>Chassis / equipment</label>
-            <select className="select" value={effectiveChassisId} onChange={(e) => setChassisId(e.target.value)} required>
-              <option value="" disabled>
+            <select className="select" value={effectiveChassisId} onChange={(e) => setChassisId(e.target.value)} required={!mayStayUnassigned}>
+              <option value="" disabled={!mayStayUnassigned}>
                 Select a chassis…
               </option>
               {chassisUnits.map((u) => (
@@ -409,6 +431,27 @@ export function JobFormModal({
             </div>
           </div>
         </div>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 11,
+            padding: "13px 15px",
+            background: "var(--surface-2)",
+            border: "1px solid var(--hairline)",
+            borderRadius: "var(--r)",
+            margin: "-8px 0 18px",
+            cursor: "pointer",
+          }}
+        >
+          <input type="checkbox" checked={emailOnStart} onChange={(e) => setEmailOnStart(e.target.checked)} style={{ width: 18, height: 18, accentColor: "var(--navy)", flexShrink: 0 }} />
+          <span>
+            <span style={{ display: "block", font: "600 14px var(--f)", color: "var(--text)" }}>Email the customer when the job starts</span>
+            <span className="v2note" style={{ display: "block" }}>
+              Sent the moment the driver passes pre-trip, with a link to this job in their customer portal. They sign in with their company login — no code.
+            </span>
+          </span>
+        </label>
 
         <div className="field" style={{ marginBottom: 0 }}>
           <label>Attachments</label>

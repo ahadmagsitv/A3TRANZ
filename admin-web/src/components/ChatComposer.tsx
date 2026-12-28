@@ -36,6 +36,7 @@ export function ChatComposer({
   disabled,
   sending,
   threadId,
+  groupId,
   attachment,
   onAttachmentChange,
 }: {
@@ -46,6 +47,7 @@ export function ChatComposer({
   disabled?: boolean;
   sending?: boolean;
   threadId?: string | null;
+  groupId?: string;
   attachment?: DraftAttachment | null;
   onAttachmentChange?: (next: DraftAttachment | null) => void;
 }) {
@@ -80,11 +82,12 @@ export function ChatComposer({
 
   async function take(file: File | undefined) {
     setMenuOpen(false);
-    if (!file || !threadId) return;
+    const target = groupId ? { groupId } : threadId ? { threadId } : null;
+    if (!file || !target) return;
     setError(null);
     setBusy(true);
     try {
-      const up = await uploadFile(file, { threadId, purpose: "message" });
+      const up = await uploadFile(file, { ...target, purpose: "message" });
       onAttachmentChange?.({
         key: up.key,
         name: file.name,
@@ -176,7 +179,7 @@ export function ChatComposer({
             aria-label="Add an attachment"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            disabled={disabled || busy || !threadId || !!attachment}
+            disabled={disabled || busy || !(threadId || groupId) || !!attachment}
             onClick={() => setMenuOpen((o) => !o)}
             style={bareButton}
           >

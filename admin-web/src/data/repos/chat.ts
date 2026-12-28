@@ -18,7 +18,7 @@ interface ApiThread {
   whenLabel: string;
 }
 
-interface ApiMessage {
+export interface ApiMessage {
   id: string;
   from: "me" | "them";
   body: string;
@@ -26,9 +26,19 @@ interface ApiMessage {
   attachmentUri: string | null;
   attachmentName: string | null;
   attachmentType: string | null;
+  system?: boolean;
+  author?: ChatMessage["author"];
+  seenBy?: number;
 }
 
-const toMessage = (m: ApiMessage): ChatMessage => ({
+export const messageBody = (text: string, attachment?: OutgoingAttachment | null) => ({
+  body: text,
+  ...(attachment
+    ? { attachmentKey: attachment.key, attachmentName: attachment.name, attachmentType: attachment.type }
+    : {}),
+});
+
+export const toMessage = (m: ApiMessage): ChatMessage => ({
   id: m.id,
   from: m.from,
   text: m.body,
@@ -36,6 +46,9 @@ const toMessage = (m: ApiMessage): ChatMessage => ({
   attachmentUri: m.attachmentUri,
   attachmentName: m.attachmentName,
   attachmentType: m.attachmentType,
+  system: m.system,
+  author: m.author,
+  seenBy: m.seenBy,
 });
 
 export const chatStore = createStore<ChatThread[]>([]);
@@ -96,16 +109,7 @@ export const chatRepo: ChatRepo = {
       `/chat/threads/${threadId}/messages`,
       {
         method: "POST",
-        body: {
-          body: text,
-          ...(attachment
-            ? {
-                attachmentKey: attachment.key,
-                attachmentName: attachment.name,
-                attachmentType: attachment.type,
-              }
-            : {}),
-        },
+        body: messageBody(text, attachment),
       },
     );
     const sent = toMessage(message);

@@ -77,6 +77,10 @@ interface ApiJob {
   evidence?: Record<string, ApiSlot[]>;
   timeline?: TimelineEvent[];
   inspection?: Inspection | null;
+  customerRate?: number | null;
+  emailOnStart?: boolean;
+  consignment?: Job["consignment"];
+  portal?: Job["portal"];
 }
 
 const toEvidence = (evidence: Record<string, ApiSlot[]> | undefined): EvidencePhoto[] =>
@@ -133,6 +137,10 @@ const toJob = (j: ApiJob, notes: JobNote[] = []): Job => ({
   evidence: toEvidence(j.evidence),
   timeline: j.timeline ?? [],
   inspection: j.inspection ?? null,
+  customerRate: j.customerRate ?? null,
+  emailOnStart: j.emailOnStart ?? true,
+  consignment: j.consignment ?? null,
+  portal: j.portal ?? null,
 });
 
 const draftBody = (d: JobDraft) => ({
@@ -156,6 +164,8 @@ const draftBody = (d: JobDraft) => ({
   truckId: d.truckId || null,
   chassisId: d.chassisId || null,
   notifyCustomer: d.notifyCustomer,
+  customerRate: d.customerRate,
+  emailOnStart: d.emailOnStart,
 });
 
 async function notesFor(id: string): Promise<JobNote[]> {
@@ -169,6 +179,7 @@ export const jobsRepo: JobsRepo = {
     if (filter?.status) qs.set("status", filter.status);
     if (filter?.driverId) qs.set("driverId", filter.driverId);
     if (filter?.priority) qs.set("priority", PRIORITY_OUT[filter.priority]);
+    if (filter?.consignmentId) qs.set("consignment_id", filter.consignmentId);
     if (filter?.query) qs.set("q", filter.query);
     const suffix = qs.toString() ? `?${qs}` : "";
     const { jobs } = await api<{ jobs: ApiJob[] }>(`/jobs${suffix}`);

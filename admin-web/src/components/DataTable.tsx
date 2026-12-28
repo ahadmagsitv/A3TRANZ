@@ -11,14 +11,16 @@ export function DataTable<T>({
   rows,
   rowKey,
   onRowClick,
+  className = "",
 }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   onRowClick?: (row: T) => void;
+  className?: string;
 }) {
   return (
-    <table className="dtable">
+    <table className={`dtable ${className}`}>
       <thead>
         <tr>
           {columns.map((c) => (

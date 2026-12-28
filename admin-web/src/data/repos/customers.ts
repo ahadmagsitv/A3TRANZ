@@ -1,4 +1,4 @@
-import type { Customer, CustomerInput, CustomersRepo } from "@/data/contracts/customers";
+import type { Customer, CustomerInput, CustomersRepo, PortalStatus } from "@/data/contracts/customers";
 import { api, maybe } from "./api";
 import { dayLabel, monthYear } from "./format";
 
@@ -13,6 +13,15 @@ interface ApiCustomer {
   customerSince: string | null;
   activeJobs: number;
   lastJobAt: string | null;
+  contactTitle?: string | null;
+  address?: string | null;
+  deliveryNotes?: string | null;
+  paymentTermsDays?: number;
+  billingEmail?: string | null;
+  portalStatus?: PortalStatus;
+  portalInvitedAt?: string | null;
+  portalInvitedBy?: string | null;
+  portalLastSignInAt?: string | null;
 }
 
 const toCustomer = (c: ApiCustomer): Customer => ({
@@ -26,6 +35,15 @@ const toCustomer = (c: ApiCustomer): Customer => ({
   notifyOnComplete: c.notifyOnCompletion,
   ccEmails: c.ccEmails ?? [],
   customerSince: monthYear(c.customerSince),
+  contactTitle: c.contactTitle ?? "",
+  address: c.address ?? "",
+  deliveryNotes: c.deliveryNotes ?? "",
+  paymentTermsDays: c.paymentTermsDays ?? 30,
+  billingEmail: c.billingEmail ?? "",
+  portalStatus: c.portalStatus ?? "none",
+  portalInvitedAt: c.portalInvitedAt ?? null,
+  portalInvitedBy: c.portalInvitedBy ?? null,
+  portalLastSignInAt: c.portalLastSignInAt ?? null,
 });
 
 export const customersRepo: CustomersRepo = {
@@ -51,6 +69,13 @@ export const customersRepo: CustomersRepo = {
     await api(`/customers/${id}`, { method: "DELETE" });
   },
 
+  async portal(id, action): Promise<Customer> {
+    const { customer } = await api<{ customer: ApiCustomer }>(`/customers/${id}/portal/${action}`, {
+      method: "POST",
+    });
+    return toCustomer(customer);
+  },
+
   async update(id: string, patch: Partial<Customer>): Promise<Customer> {
     const { customer } = await api<{ customer: ApiCustomer }>(`/customers/${id}`, {
       method: "PATCH",
@@ -61,6 +86,11 @@ export const customersRepo: CustomersRepo = {
         phone: patch.phone,
         notifyOnCompletion: patch.notifyOnComplete,
         ccEmails: patch.ccEmails,
+        contactTitle: patch.contactTitle,
+        address: patch.address,
+        deliveryNotes: patch.deliveryNotes,
+        paymentTermsDays: patch.paymentTermsDays,
+        billingEmail: patch.billingEmail,
       },
     });
     return toCustomer(customer);

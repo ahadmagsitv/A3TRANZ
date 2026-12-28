@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  Boxes,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -34,7 +35,7 @@ import { JobTypeChip } from "@/components/JobTypeChip";
 import { PriorityTag } from "@/components/PriorityTag";
 import { UnitChip } from "@/components/UnitChip";
 import { Money } from "@/components/Money";
-import { Timeline } from "@/components/Timeline";
+import { CustomerViewButton, JobInvoiceCard, JobPortalCard, TripReplayCard } from "@/components/JobCards";
 import { JobFormModal } from "@/components/JobFormModal";
 import { useStore } from "@/data/repos/useStore";
 import { authStore } from "@/data/repos/auth";
@@ -112,8 +113,8 @@ export default function JobDetailClient({
   useEffect(() => {
     if (!job) return;
     customersRepo.get(job.customerId).then(setCustomer);
-    fleetRepo.get(job.truckId).then(setTruck);
-    fleetRepo.get(job.chassisId).then(setChassisUnit);
+    if (job.truckId) fleetRepo.get(job.truckId).then(setTruck);
+    if (job.chassisId) fleetRepo.get(job.chassisId).then(setChassisUnit);
   }, [job]);
 
   const thread = useMemo(() => threads.find((t) => t.jobId === id) ?? null, [threads, id]);
@@ -244,7 +245,7 @@ export default function JobDetailClient({
 
         <div className="page-head" style={{ marginBottom: 10 }}>
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <h1>{job.title}</h1>
               <StatusPill status={job.status} />
               <JobTypeChip type={job.type} />
@@ -266,6 +267,7 @@ export default function JobDetailClient({
                 {chatError}
               </span>
             )}
+            <CustomerViewButton>Customer view</CustomerViewButton>
             <RoleGate role={user.role} cap="updateJobs">
               <Button variant="secondary" onClick={() => setShowEdit(true)}>
                 <Pencil />
@@ -284,10 +286,15 @@ export default function JobDetailClient({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-          <UnitChip icon={<TruckIcon />}>{job.truckId}</UnitChip>
-          <UnitChip icon={<Container />}>{job.chassisId}</UnitChip>
-          {job.containerNo !== "—" && (
+          {job.truckId && <UnitChip icon={<TruckIcon />}>{job.truckId}</UnitChip>}
+          {job.chassisId && <UnitChip icon={<Container />}>{job.chassisId}</UnitChip>}
+          {job.containerNo && job.containerNo !== "—" && (
             <UnitChip icon={<Hash />}>{job.containerNo}</UnitChip>
+          )}
+          {job.consignment && (
+            <Link href={`/consignments/${job.consignment.id}`}>
+              <UnitChip icon={<Boxes />}>{job.consignment.id} · container {job.consignment.seq} of {job.consignment.total}</UnitChip>
+            </Link>
           )}
         </div>
 
@@ -623,6 +630,9 @@ export default function JobDetailClient({
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            {can(user.role, "viewTracking") && <TripReplayCard job={job} />}
+            <JobPortalCard job={job} customer={customer} />
+            {can(user.role, "viewInvoices") && <JobInvoiceCard job={job} customer={customer} />}
             {canViewPayroll && (
               <div className="card">
                 <div className="card-h">
@@ -700,19 +710,6 @@ export default function JobDetailClient({
                   </div>
                 </div>
               )}
-            </div>
-
-            <div className="card">
-              <div className="card-h">
-                <h3>Timeline</h3>
-              </div>
-              <div style={{ padding: 20 }}>
-                {job.timeline.length === 0 ? (
-                  <div className="t-sub">No activity recorded yet.</div>
-                ) : (
-                  <Timeline events={job.timeline} />
-                )}
-              </div>
             </div>
           </div>
         </div>

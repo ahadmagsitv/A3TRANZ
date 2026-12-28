@@ -8,11 +8,14 @@ import { AccountModal } from "@/components/AccountModal";
 import {
   BarChart3,
   Banknote,
+  Boxes,
   Briefcase,
   Building2,
   Container,
   LayoutDashboard,
+  Map,
   MessageSquare,
+  Receipt,
   Settings,
   Users,
 } from "lucide-react";
@@ -28,10 +31,13 @@ const NAV: {
 }[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/jobs", label: "Jobs", icon: Briefcase },
+  { href: "/consignments", label: "Consignments", icon: Boxes },
+  { href: "/live", label: "Live map", icon: Map, cap: "viewTracking" },
   { href: "/customers", label: "Customers", icon: Building2 },
   { href: "/drivers", label: "Drivers", icon: Users },
   { href: "/fleet", label: "Fleet", icon: Container },
   { href: "/payroll", label: "Payroll", icon: Banknote, cap: "viewPayroll" },
+  { href: "/invoices", label: "Invoices", icon: Receipt, cap: "viewInvoices" },
   { href: "/messages", label: "Messages", icon: MessageSquare },
   { href: "/reports", label: "Reports", icon: BarChart3, cap: "viewReports" },
   { href: "/settings/roles", label: "Settings", icon: Settings, cap: "manageTeam" },

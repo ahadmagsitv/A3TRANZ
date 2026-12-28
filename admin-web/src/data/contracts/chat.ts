@@ -6,6 +6,9 @@ export interface ChatMessage {
   attachmentUri: string | null;
   attachmentName: string | null;
   attachmentType: string | null;
+  system?: boolean;
+  author?: { name: string; initials: string; office: boolean };
+  seenBy?: number;
 }
 
 export interface OutgoingAttachment {

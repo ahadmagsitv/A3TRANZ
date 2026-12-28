@@ -1,7 +1,7 @@
 "use client";
 import { use, useEffect, useMemo, useState } from "react";
 import { jobLabel } from "@/lib/jobLabel";
-import { Building2, Mail, MailCheck, Pencil, Phone, Trash2, User, X } from "lucide-react";
+import { Building2, Mail, MailCheck, MapPin, Pencil, Phone, Trash2, User, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { Topbar } from "@/components/Topbar";
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Skeleton } from "@/components/Skeleton";
 import { Button } from "@/components/Button";
 import { RoleGate } from "@/components/RoleGate";
+import { CustomerInvoicesCard, CustomerPortalCard } from "@/components/CustomerPortalCard";
 import { CustomerModal } from "@/components/CustomerModal";
 import { Toggle } from "@/components/Toggle";
 import { StatusPill } from "@/components/StatusPill";
@@ -21,6 +22,7 @@ import { authStore } from "@/data/repos/auth";
 import { customersRepo } from "@/data/repos/customers";
 import { jobsRepo } from "@/data/repos/jobs";
 import type { Customer } from "@/data/contracts/customers";
+import { can } from "@/lib/rbac";
 import type { Job } from "@/data/contracts/jobs";
 
 export default function CustomerDetailClient({ params }: { params: Promise<{ id: string }> }) {
@@ -144,7 +146,7 @@ export default function CustomerDetailClient({ params }: { params: Promise<{ id:
                   </span>
                   <div className="b">
                     <div className="t">{customer.contactName}</div>
-                    <div className="m">Primary contact</div>
+                    <div className="m">{customer.contactTitle || "Primary contact"}</div>
                   </div>
                 </div>
                 <div className="act">
@@ -165,6 +167,17 @@ export default function CustomerDetailClient({ params }: { params: Promise<{ id:
                     <div className="m">Main line</div>
                   </div>
                 </div>
+                {customer.address && (
+                  <div className="act">
+                    <span className="ic" style={{ background: "var(--navy-glass)", color: "var(--navy)" }}>
+                      <MapPin />
+                    </span>
+                    <div className="b">
+                      <div className="t">{customer.address}</div>
+                      <div className="m">{customer.deliveryNotes || "Address"}</div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
             <div className="card">
@@ -217,6 +230,8 @@ export default function CustomerDetailClient({ params }: { params: Promise<{ id:
             </div>
           </div>
           <div>
+            <CustomerPortalCard customer={customer} canManage={can(user.role, "managePortal")} onChanged={setCustomer} />
+            {can(user.role, "viewInvoices") && <CustomerInvoicesCard customer={customer} />}
             <div className="card" style={{ marginBottom: 20 }}>
               <div className="card-h">
                 <h3>Completion emails</h3>

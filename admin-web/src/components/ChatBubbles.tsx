@@ -1,3 +1,4 @@
+"use client";
 import { useEffect, useRef, useState } from "react";
 import { Download, FileText, X } from "lucide-react";
 import type { ChatMessage } from "@/data/contracts/chat";
@@ -47,7 +48,21 @@ export function ChatBubbles({
   if (messages.length === 0) return <div className="t-sub">{emptyLabel}</div>;
   return (
     <>
-      {messages.map((m) => (
+      {messages.map((m) => m.system ? (
+        <div className="sysline" key={m.id}>{m.text} · {m.at}</div>
+      ) : m.author && m.from === "them" ? (
+        <div className="gmsg" key={m.id}>
+          <span className="mini-av">{m.author.initials}</span>
+          <div>
+            <div className="gsn">{m.author.name}{m.author.office && <span className="rl">Office</span>}</div>
+            <div className="bubble b-them">
+              {m.attachmentUri && <Attachment message={m} onZoom={() => setZoomed(m)} />}
+              {m.text ? <div>{m.text}</div> : null}
+            </div>
+            <div className="b-time">{m.at}</div>
+          </div>
+        </div>
+      ) : (
         <div
           key={m.id}
           style={{
@@ -62,7 +77,7 @@ export function ChatBubbles({
             )}
             {m.text ? <div>{m.text}</div> : null}
           </div>
-          <div className="b-time">{m.at}</div>
+          <div className="b-time">{m.at}{m.seenBy ? ` · Seen by ${m.seenBy}` : ""}</div>
         </div>
       ))}
       <div ref={end} style={{ height: 0 }} />

@@ -1,3 +1,6 @@
+export type PortalStatus = "none" | "invited" | "active" | "disabled";
+export type PortalAction = "invite" | "resend" | "reset-password" | "disable" | "enable";
+
 export interface Customer {
   id: string;
   name: string;
@@ -9,6 +12,15 @@ export interface Customer {
   notifyOnComplete: boolean;
   ccEmails: string[];
   customerSince: string;
+  contactTitle: string;
+  address: string;
+  deliveryNotes: string;
+  paymentTermsDays: number;
+  billingEmail: string;
+  portalStatus: PortalStatus;
+  portalInvitedAt: string | null;
+  portalInvitedBy: string | null;
+  portalLastSignInAt: string | null;
 }
 
 export interface CustomerInput {
@@ -16,6 +28,11 @@ export interface CustomerInput {
   email: string;
   contactName: string;
   phone: string;
+  contactTitle: string;
+  address: string;
+  deliveryNotes: string;
+  paymentTermsDays: number;
+  billingEmail: string;
 }
 
 export interface CustomersRepo {
@@ -24,4 +41,5 @@ export interface CustomersRepo {
   add(input: CustomerInput): Promise<Customer>;
   update(id: string, patch: Partial<Customer>): Promise<Customer>;
   remove(id: string): Promise<void>;
+  portal(id: string, action: PortalAction): Promise<Customer>;
 }

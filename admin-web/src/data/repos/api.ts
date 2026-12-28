@@ -50,10 +50,21 @@ const AUTH_CODES = new Set<string>([
   "network",
 ]);
 
-export async function api<T>(
-  path: string,
-  init: { method?: string; body?: unknown } = {},
-): Promise<T> {
+export interface ApiInit {
+  method?: string;
+  body?: unknown;
+}
+
+/** V2 screens without a V2 backend: NEXT_PUBLIC_V2_DEMO=1 answers the CR-02 endpoints in the browser. */
+export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
+  if (process.env.NEXT_PUBLIC_V2_DEMO === "1") {
+    const { demoApi } = await import("@/data/demo/demoApi");
+    return demoApi<T>(path, init, request);
+  }
+  return request<T>(path, init);
+}
+
+async function request<T>(path: string, init: ApiInit = {}): Promise<T> {
   const t = token.get();
   let res: Response;
   try {
@@ -106,7 +117,8 @@ export async function uploadFile(
   file: File,
   meta:
     | { jobId: string; purpose: "attachment" | "job_photo" }
-    | { threadId: string; purpose: "message" },
+    | { threadId: string; purpose: "message" }
+    | { groupId: string; purpose: "message" },
 ): Promise<{ key: string; name: string; sizeBytes: number; kind: "document" | "photo" }> {
   const { key, url, fields } = await api<{
     key: string;
@@ -115,8 +127,7 @@ export async function uploadFile(
   }>("/uploads/presign", {
     method: "POST",
     body: {
-      ...("jobId" in meta ? { jobId: meta.jobId } : { threadId: meta.threadId }),
-      purpose: meta.purpose,
+      ...meta,
       contentType: file.type,
       contentLength: file.size,
     },

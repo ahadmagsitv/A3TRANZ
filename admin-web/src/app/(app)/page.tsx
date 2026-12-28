@@ -17,6 +17,7 @@ import { jobsRepo } from "@/data/repos/jobs";
 import { driversRepo } from "@/data/repos/drivers";
 import { customersRepo } from "@/data/repos/customers";
 import { payrollRepo } from "@/data/repos/payroll";
+import { trackingRepo } from "@/data/repos/tracking";
 import { useStore } from "@/data/repos/useStore";
 import { authStore } from "@/data/repos/auth";
 import { can } from "@/lib/rbac";
@@ -47,6 +48,7 @@ export default function DashboardPage() {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [periods, setPeriods] = useState<PayPeriod[]>([]);
+  const [sharing, setSharing] = useState(0);
   const user = useStore(authStore);
   const showPayroll = !!user && can(user.role, "viewPayroll");
 
@@ -54,6 +56,7 @@ export default function DashboardPage() {
     jobsRepo.list().then(setJobs);
     driversRepo.list().then(setDrivers);
     customersRepo.list().then(setCustomers);
+    trackingRepo.live().then((p) => setSharing(p.length), () => undefined);
     if (showPayroll) payrollRepo.list().then(setPeriods);
   }, [showPayroll]);
 
@@ -178,7 +181,13 @@ export default function DashboardPage() {
                 iconBg="rgba(37,99,235,.12)"
                 iconColor="var(--st-progress)"
                 value={stats.inProgress}
-                delta={`${stats.total ? Math.round((stats.inProgress / stats.total) * 100) : 0}% of ${stats.total} jobs`}
+                delta={
+                  sharing ? (
+                    <Link href="/live" style={{ color: "var(--st-progress-ink)" }}>{sharing} sharing location ›</Link>
+                  ) : (
+                    `${stats.total ? Math.round((stats.inProgress / stats.total) * 100) : 0}% of ${stats.total} jobs`
+                  )
+                }
               />
               <Kpi
                 label="Pending"

@@ -3,6 +3,7 @@ import { BASE as API_URL, token } from "./api";
 export interface LiveEvent {
   type: "message" | "notification";
   threadId?: string;
+  groupId?: string;
   authorId?: string;
   from?: string;
   preview?: string;

@@ -2,10 +2,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { jobLabel } from "@/lib/jobLabel";
-import { MessageSquare, Search } from "lucide-react";
+import { MessageSquare, Plus, Search, Users } from "lucide-react";
 import { Topbar } from "@/components/Topbar";
 import { EmptyState } from "@/components/EmptyState";
 import { Skeleton } from "@/components/Skeleton";
+import { GroupChat } from "@/components/GroupChat";
+import { NewGroupModal } from "@/components/NewGroupModal";
+import { groupsRepo } from "@/data/repos/groups";
+import { relative } from "@/data/repos/format";
+import { useLoad } from "@/lib/useLoad";
 import { ChatBubbles } from "@/components/ChatBubbles";
 import { ChatComposer, type DraftAttachment } from "@/components/ChatComposer";
 import { useStore } from "@/data/repos/useStore";
@@ -29,6 +34,9 @@ export default function MessagesPage() {
   const [startError, setStartError] = useState<string | null>(null);
 
   const params = useSearchParams();
+  const { data: groups, error: groupsError, reload: reloadGroups } = useLoad(groupsRepo.list);
+  const [groupId, setGroupId] = useState<string | null>(params.get("group"));
+  const [creating, setCreating] = useState(false);
   const wantedDriver = params.get("driver");
   const wantedJob = params.get("job");
   const wantedThread = params.get("thread");
@@ -38,11 +46,12 @@ export default function MessagesPage() {
       subscribeLive((e) => {
         if (e.type !== "message") return;
         void chatRepo.listThreads();
+        if (e.groupId) reloadGroups();
         if (e.threadId && e.threadId === selectedIdRef.current) {
           void chatRepo.getThread(e.threadId);
         }
       }),
-    [],
+    [reloadGroups],
   );
 
   useEffect(() => {
@@ -93,7 +102,9 @@ export default function MessagesPage() {
     return threads.filter((t) => driverName(t.driverId).toLowerCase().includes(q));
   }, [threads, query, driverName]);
 
-  const selected = threads.find((t) => t.id === selectedId) ?? filtered[0] ?? null;
+  const shownGroups = (groups ?? []).filter((g) => g.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const group = groups?.find((g) => g.id === groupId) ?? null;
+  const selected = group ? null : (threads.find((t) => t.id === selectedId) ?? filtered[0] ?? null);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selected?.id ?? null;
 
@@ -142,14 +153,12 @@ export default function MessagesPage() {
               </div>
             ))}
           </div>
-        ) : threads.length === 0 ? (
+        ) : threads.length === 0 && !groups?.length && startError ? (
           <div style={{ flex: 1 }}>
             <EmptyState
               icon={<MessageSquare />}
-              title={startError ? "Can't start that chat" : "No conversations yet"}
-              description={
-                startError ?? "Conversations with drivers will show up here."
-              }
+              title="Can't start that chat"
+              description={startError}
             />
           </div>
         ) : (
@@ -166,11 +175,41 @@ export default function MessagesPage() {
                   />
                 </div>
               </div>
+              <div className="thread-h">
+                Groups
+                <button type="button" className="add" onClick={() => setCreating(true)} style={{ border: 0, background: "none", padding: 0 }}>
+                  <Plus />
+                  New group
+                </button>
+              </div>
+              {shownGroups.map((g) => (
+                <button type="button" key={g.id} className={`thread${group?.id === g.id ? " on" : ""}`} onClick={() => setGroupId(g.id)}>
+                  <div className="gav"><Users /></div>
+                  <div className="b">
+                    <div className="n">
+                      {g.name}
+                      <span className="tm">{relative(g.lastAt)}</span>
+                    </div>
+                    <div className="p">{g.preview}</div>
+                  </div>
+                  {g.unread > 0 && <span className="ucount" aria-label={`${g.unread} unread`}>{g.unread}</span>}
+                </button>
+              ))}
+              {shownGroups.length === 0 && (
+                <div className="t-sub" style={{ padding: "12px 18px" }}>
+                  {groupsError ? "Groups couldn’t be loaded." : !groups ? "Loading groups…" : query.trim() ? "No groups match." : "No groups yet."}
+                </div>
+              )}
+              <div className="thread-h">Direct · by job</div>
+              {filtered.length === 0 && <div className="t-sub" style={{ padding: "12px 18px" }}>{query.trim() ? "No conversations match." : "Conversations with drivers will show up here."}</div>}
               {filtered.map((t) => (
                   <div
                     key={t.id}
                     className={`thread${selected?.id === t.id ? " on" : ""}`}
-                    onClick={() => setSelectedId(t.id)}
+                    onClick={() => {
+                      setGroupId(null);
+                      setSelectedId(t.id);
+                    }}
                     role="button"
                   >
                     <div className="av">{driverInitials(t.driverId)}</div>
@@ -191,7 +230,17 @@ export default function MessagesPage() {
               ))}
             </div>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", background: "var(--bg)" }}>
-              {selected ? (
+              {group ? (
+                <GroupChat
+                  key={group.id}
+                  group={group}
+                  onChanged={reloadGroups}
+                  onDeleted={() => {
+                    setGroupId(null);
+                    reloadGroups();
+                  }}
+                />
+              ) : selected ? (
                 <>
                   <div
                     style={{
@@ -236,6 +285,16 @@ export default function MessagesPage() {
           </>
         )}
       </div>
+      {creating && (
+        <NewGroupModal
+          onClose={() => setCreating(false)}
+          onCreated={(g) => {
+            setCreating(false);
+            setGroupId(g.id);
+            reloadGroups();
+          }}
+        />
+      )}
     </>
   );
 }

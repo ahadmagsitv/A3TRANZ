@@ -10,7 +10,11 @@ export type Capability =
   | "manageTeam"
   | "viewPayroll"
   | "markPayrollPaid"
-  | "viewReports";
+  | "viewReports"
+  | "viewTracking"
+  | "managePortal"
+  | "viewInvoices"
+  | "manageInvoices";
 
 const TIER1: Capability[] = [
   "approveJobs",
@@ -23,6 +27,10 @@ const TIER1: Capability[] = [
   "viewPayroll",
   "markPayrollPaid",
   "viewReports",
+  "viewTracking",
+  "managePortal",
+  "viewInvoices",
+  "manageInvoices",
 ];
 
 const TIER2: Capability[] = [
@@ -32,9 +40,12 @@ const TIER2: Capability[] = [
   "messageDrivers",
   "manageCustomersFleet",
   "viewPayroll",
+  "viewTracking",
+  "managePortal",
+  "viewInvoices",
 ];
 
-const TIER3: Capability[] = ["createJobs", "updateJobs", "messageDrivers"];
+const TIER3: Capability[] = ["createJobs", "updateJobs", "messageDrivers", "viewTracking"];
 
 const ROLE_CAPS: Record<Role, Capability[]> = {
   admin: TIER1,
@@ -60,6 +71,10 @@ export const CAPABILITY_LABEL: Record<Capability, string> = {
   viewPayroll: "Payroll — view",
   markPayrollPaid: "Payroll — mark as paid",
   viewReports: "View reports & export",
+  viewTracking: "Live map, trip replay & customer view",
+  managePortal: "Set up & disable customer portal logins",
+  viewInvoices: "Invoices — view & download",
+  manageInvoices: "Invoices — edit, mark sent & paid",
 };
 
 export const ALL_CAPABILITIES = Object.keys(CAPABILITY_LABEL) as Capability[];

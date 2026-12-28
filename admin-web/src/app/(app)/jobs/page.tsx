@@ -17,6 +17,7 @@ import { JobFormModal } from "@/components/JobFormModal";
 import { jobsRepo } from "@/data/repos/jobs";
 import { customersRepo } from "@/data/repos/customers";
 import { driversRepo } from "@/data/repos/drivers";
+import { consignmentsRepo } from "@/data/repos/consignments";
 import type { Job, JobStatus, Priority } from "@/data/contracts/jobs";
 import type { Customer } from "@/data/contracts/customers";
 import type { Driver } from "@/data/contracts/drivers";
@@ -66,13 +67,20 @@ export default function JobsPage() {
   const [status, setStatus] = useState<JobStatus | "all">("all");
   const [priority, setPriority] = useState<Priority | "all">("all");
   const [driverId, setDriverId] = useState<string>("all");
+  const [consignmentId, setConsignmentId] = useState("all");
+  const [consignments, setConsignments] = useState<{ value: string; label: string }[]>([]);
 
   useEffect(() => {
     customersRepo.list().then(setCustomers);
     driversRepo.list().then(setDrivers);
+    // The filter is an extra: the job list still works if consignments can't be loaded.
+    consignmentsRepo.list().then(
+      (all) => setConsignments(all.map((c) => ({ value: c.id, label: `${c.id} · ${c.title}` }))),
+      () => undefined,
+    );
   }, []);
 
-  const filterKey = JSON.stringify({ query: query.trim(), status, priority, driverId });
+  const filterKey = JSON.stringify({ query: query.trim(), status, priority, driverId, consignmentId });
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (filterKey !== prevFilterKey) {
     setPrevFilterKey(filterKey);
@@ -87,6 +95,7 @@ export default function JobsPage() {
         status: status === "all" ? undefined : status,
         priority: priority === "all" ? undefined : priority,
         driverId: driverId === "all" ? undefined : driverId,
+        consignmentId: consignmentId === "all" ? undefined : consignmentId,
         query: query.trim() || undefined,
       })
       .then((result) => {
@@ -95,7 +104,7 @@ export default function JobsPage() {
     return () => {
       cancelled = true;
     };
-  }, [filterKey, query, status, priority, driverId]);
+  }, [filterKey, query, status, priority, driverId, consignmentId]);
 
   const customerName = useMemo(() => {
     const map = new Map(customers.map((c) => [c.id, c.name]));
@@ -113,7 +122,7 @@ export default function JobsPage() {
   }, [drivers]);
 
   const hasSearch = query.trim() !== "";
-  const hasChipFilter = status !== "all" || priority !== "all" || driverId !== "all";
+  const hasChipFilter = status !== "all" || priority !== "all" || driverId !== "all" || consignmentId !== "all";
   const overdueCount = useMemo(() => jobs?.filter((j) => j.status === "overdue").length ?? 0, [jobs]);
 
   function exportExcel() {
@@ -143,6 +152,7 @@ export default function JobsPage() {
     setStatus("all");
     setPriority("all");
     setDriverId("all");
+    setConsignmentId("all");
   }
 
   const totalPages = jobs ? Math.max(1, Math.ceil(jobs.length / PAGE_SIZE)) : 1;
@@ -155,7 +165,7 @@ export default function JobsPage() {
       render: (j) => (
         <>
           <span className="t-strong">{j.title}</span>
-          <div className="t-id">{jobLabel(j.id)}</div>
+          <div className="t-id">{jobLabel(j.id)}{j.consignment ? ` · ${j.consignment.id}` : ""}</div>
         </>
       ),
     },
@@ -171,7 +181,7 @@ export default function JobsPage() {
             {shortName(driverName(j.driverId))}
           </>
         ) : (
-          <span className="t-sub">Unassigned</span>
+          <span style={{ color: "var(--st-overdue-ink)", fontWeight: 600 }}>Unassigned</span>
         ),
     },
     { key: "status", header: "Status", render: (j) => <StatusPill status={j.status} /> },
@@ -236,6 +246,9 @@ export default function JobsPage() {
             <ChipSelect label="Status" value={status} onChange={(v) => setStatus(v as JobStatus | "all")} options={STATUS_OPTIONS} active={status !== "all"} />
             <ChipSelect label="Priority" value={priority} onChange={(v) => setPriority(v as Priority | "all")} options={PRIORITY_OPTIONS} active={priority !== "all"} />
             <ChipSelect label="Driver" value={driverId} onChange={setDriverId} options={driverOptions} active={driverId !== "all"} />
+            {consignments.length > 0 && (
+              <ChipSelect label="Consignment" value={consignmentId} onChange={setConsignmentId} options={[{ value: "all", label: "All" }, ...consignments]} active={consignmentId !== "all"} />
+            )}
         </FilterBar>
 
         <div className="card">

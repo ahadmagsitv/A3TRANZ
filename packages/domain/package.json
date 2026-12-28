@@ -7,7 +7,7 @@
   "types": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types src/jobStateMachine.test.ts && node --experimental-strip-types src/legSplit.test.ts"
+    "test": "node --experimental-strip-types src/jobStateMachine.test.ts && node --experimental-strip-types src/legSplit.test.ts && node --experimental-strip-types src/container.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.9.0",
