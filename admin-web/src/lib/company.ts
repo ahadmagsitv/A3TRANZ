@@ -4,5 +4,7 @@ export const COMPANY = {
   city: "Houston, TX",
   billingEmail: "billing@a3transport.com",
   phone: "(713) 555-0100",
+  dispatchPhone: "(713) 555-0142",
+  dispatchHours: "6 AM – 8 PM CT",
   portal: "portal.a3transport.com",
 };

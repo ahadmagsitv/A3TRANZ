@@ -78,7 +78,7 @@ export default function ConsignmentsPage() {
     { key: "type", header: "Type", render: (c) => <JobTypeChip type={c.type} /> },
     { key: "route", header: "Route", render: (c) => <div style={{ font: "600 12px/1.5 var(--f)", whiteSpace: "normal", minWidth: 150 }}>{place(c.pickupLocation)} <ArrowRight aria-label="to" style={{ width: 13, height: 13, verticalAlign: -2 }} /> {place(c.deliveryLocation)}</div> },
     {
-      key: "containers", header: "Containers", render: (c) => {
+      key: "containers", header: "Jobs", render: (c) => {
         const n = countBuckets(c);
         return (
           <>
@@ -95,7 +95,7 @@ export default function ConsignmentsPage() {
 
   function exportCsv() {
     downloadCsv("a3tranz-consignments.csv", [
-      ["Consignment", "Title", "Customer", "Type", "Booking no.", "Pickup", "Delivery", "Containers", "Closed", "Unassigned", "Status", "Value", "Due by"],
+      ["Consignment", "Title", "Customer", "Type", "Booking no.", "Pickup", "Delivery", "Jobs", "Closed", "Unassigned", "Status", "Value", "Due by"],
       ...rows.map((c) => {
         const n = countBuckets(c);
         return [c.id, c.title, names.get(c.customerId) ?? c.customerId, c.type, c.bookingNo, c.pickupLocation, c.deliveryLocation, c.containers.length, n.done, n.open, consignmentStatus(c), consignmentValue(c).toFixed(2), dayTime(c.dueAt)];
@@ -111,7 +111,7 @@ export default function ConsignmentsPage() {
           <div>
             <h1>Consignments</h1>
             <div className="sub">
-              {!all ? "Loading…" : all.length === 0 ? "No consignments yet" : `${all.length} consignment${all.length === 1 ? "" : "s"} · ${total} containers · ${overdue} overdue`}
+              {!all ? "Loading…" : all.length === 0 ? "No consignments yet" : `${all.length} consignment${all.length === 1 ? "" : "s"} · ${total} jobs · ${overdue} overdue`}
             </div>
           </div>
           <div style={{ marginLeft: "auto", display: "flex", gap: 10 }}>
@@ -135,7 +135,7 @@ export default function ConsignmentsPage() {
             <EmptyState
               icon={<Boxes />}
               title="No consignments yet"
-              description="Moving a batch of containers on one route? Create a consignment, paste the container numbers, and A3TRANZ makes one job per container."
+              description="Moving a batch of containers on one route? Create a consignment, say how many jobs it needs, and A3TRANZ creates them all, one per container."
               action={<Button variant="amber" style={{ marginTop: 16 }} onClick={() => setCreating(true)}><Plus />Create consignment</Button>}
             />
           </div>
@@ -158,7 +158,7 @@ export default function ConsignmentsPage() {
               )}
             </div>
             <div style={{ marginTop: 18 }}>
-              <Toast tone="info"><span>A consignment is one move of many containers on one route. Each container runs as its own job, with its own driver, pre-trip and photos.</span></Toast>
+              <Toast tone="info"><span>A consignment is one move of many containers on one route. Each container runs as its own job, with its own driver, pre-trip and photos (6 for import, 9 for export).</span></Toast>
             </div>
           </>
         )}

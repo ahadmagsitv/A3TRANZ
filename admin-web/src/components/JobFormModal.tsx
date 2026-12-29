@@ -2,8 +2,10 @@
 import { PlaceInput } from "@/components/PlaceInput";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, Check, Download, Lock, Paperclip, Plus, Upload, X } from "lucide-react";
+import { checkContainerNo } from "@a3/domain";
 import { Modal } from "@/components/Modal";
 import { Button } from "@/components/Button";
+import { LegSplit } from "@/components/LegSplit";
 import { CustomerModal } from "@/components/CustomerModal";
 import { customersRepo } from "@/data/repos/customers";
 import { fleetRepo } from "@/data/repos/fleet";
@@ -11,6 +13,7 @@ import { driversRepo } from "@/data/repos/drivers";
 import { jobsRepo } from "@/data/repos/jobs";
 import { authStore } from "@/data/repos/auth";
 import { useStore } from "@/data/repos/useStore";
+import { dollars, LEG_LABEL, legDiff, legInputs, legKinds, switchLegs, type LegInputs } from "@/lib/legs";
 import { can } from "@/lib/rbac";
 import type { Customer } from "@/data/contracts/customers";
 import type { FleetUnit } from "@/data/contracts/fleet";
@@ -21,20 +24,7 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/heic", "application/pdf"];
 const mb = (bytes: number) => `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
 
-const LEG_LABELS = ["Pickup", "Loading", "Delivery"] as const;
-
-interface LegState {
-  amount: string;
-  driverId: string;
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
-function money(n: number): string {
-  return `$${n.toFixed(2)}`;
-}
+const KIND = { Pickup: "pickup", Loading: "loading", Delivery: "delivery" } as const;
 
 export function JobFormModal({
   mode,
@@ -70,12 +60,11 @@ export function JobFormModal({
   const [dueDate, setDueDate] = useState(job?.dueDate.slice(0, 10) ?? "");
   const [priority, setPriority] = useState<Priority>(job?.priority ?? "med");
   const [price, setPrice] = useState(job ? job.price.toFixed(2) : "");
-  const [legs, setLegs] = useState<LegState[]>(
-    LEG_LABELS.map((_label, i) => {
-      const existing = job?.legs[i];
-      return { amount: existing ? existing.amount.toFixed(2) : "", driverId: existing?.driverId ?? "" };
-    })
-  );
+  const [legs, setLegs] = useState<LegInputs>(() => {
+    const start = legInputs();
+    for (const l of job?.legs ?? []) start[KIND[l.label]] = { amount: l.amount.toFixed(2), driverId: l.driverId };
+    return start;
+  });
   const [truckId, setTruckId] = useState(job?.truckId ?? "");
   const [chassisId, setChassisId] = useState(job?.chassisId ?? "");
   const [notifyCustomer, setNotifyCustomer] = useState(true);
@@ -93,27 +82,33 @@ export function JobFormModal({
     if (submitError) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [submitError]);
 
-  const trucks = useMemo(() => fleet.filter((u) => u.type === "truck"), [fleet]);
-  const chassisUnits = useMemo(() => fleet.filter((u) => u.type === "chassis"), [fleet]);
+  // Out-of-service units are not offered; one already on the job still shows.
+  const offered = (type: FleetUnit["type"], current?: string) => fleet.filter((u) => u.type === type && (u.status !== "out_of_service" || u.id === current));
+  const trucks = offered("truck", job?.truckId);
+  const chassisUnits = offered("chassis", job?.chassisId);
   const activeDrivers = useMemo(() => drivers.filter((d) => d.status === "active"), [drivers]);
 
   const effectiveCustomerId = customerId || (mode === "create" ? (customers[0]?.id ?? "") : "");
   const effectiveTruckId = truckId || (mode === "create" ? (trucks[0]?.id ?? "") : "");
   const effectiveChassisId = chassisId || (mode === "create" ? (chassisUnits[0]?.id ?? "") : "");
-  const effectiveLegDriverId = (i: number) => legs[i].driverId || (mode === "create" ? (activeDrivers[0]?.id ?? "") : "");
 
-  const priceNum = parseFloat(price) || 0;
-  const legTotal = round2(legs.reduce((sum, l) => sum + (parseFloat(l.amount) || 0), 0));
-  const diff = round2(legTotal - priceNum);
-  const mismatch = Math.abs(diff) > 0.001;
+  // Imports made before they went to two legs keep the loading pay they were booked with.
+  const oldImport = job?.type === "import" && job.legs.some((l) => l.label === "Loading");
+  const kinds = legKinds(type === "import" && oldImport ? "export" : type);
+  const mismatch = legDiff(kinds, price, legs) !== 0;
+  const numberChanged = containerNo.trim() !== (job && job.containerNo !== "—" ? job.containerNo : "");
+  const number = numberChanged ? checkContainerNo(containerNo) : { containerNo, error: null, warning: null };
+  const blocked = mismatch || Boolean(number.error);
 
-  function updateLeg(i: number, patch: Partial<LegState>) {
-    setLegs((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
-    setSubmitError(null);
+  function pickType(next: JobType) {
+    if (next === type) return;
+    if (!oldImport) setLegs(switchLegs(legs, next));
+    setType(next);
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (blocked) return;
     setSaving(true);
     setSubmitError(null);
     const draft: JobDraft = {
@@ -121,7 +116,7 @@ export function JobFormModal({
       type,
       customerId: effectiveCustomerId,
       description,
-      containerNo: containerNo || "—",
+      containerNo: number.containerNo,
       pickupLocation,
       deliveryLocation,
       mapQuery,
@@ -129,12 +124,12 @@ export function JobFormModal({
       // Keep the time of day when the date was not touched.
       dueDate: job && dueDate === job.dueDate.slice(0, 10) ? job.dueDate : dueDate ? `${dueDate}T00:00:00` : "",
       priority,
-      price: priceNum,
-      legs: legs.map((l, i) => ({ label: LEG_LABELS[i], amount: parseFloat(l.amount) || 0, driverId: effectiveLegDriverId(i) })),
+      price: dollars(price),
+      legs: kinds.map((k) => ({ label: LEG_LABEL[k], amount: dollars(legs[k].amount), driverId: legs[k].driverId })),
       truckId: effectiveTruckId,
       chassisId: effectiveChassisId,
       notifyCustomer,
-      customerRate: customerRate.trim() ? round2(parseFloat(customerRate)) : null,
+      customerRate: customerRate.trim() ? dollars(customerRate) : null,
       emailOnStart,
     };
     try {
@@ -174,8 +169,8 @@ export function JobFormModal({
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form={FORM_ID} variant="amber" disabled={saving} style={mismatch ? { opacity: 0.45 } : undefined}>
-            {mismatch ? <Lock /> : <Plus />}
+          <Button type="submit" form={FORM_ID} variant="amber" disabled={saving} style={blocked ? { opacity: 0.45 } : undefined}>
+            {blocked ? <Lock /> : <Plus />}
             {saving ? "Saving…" : mode === "edit" ? "Save changes" : "Create & assign"}
           </Button>
         </>
@@ -185,15 +180,16 @@ export function JobFormModal({
         <div className="field">
           <label>Job type</label>
           <div style={{ display: "flex", gap: 8 }}>
-            <span className={`chipf${type === "import" ? " on" : ""}`} role="button" onClick={() => setType("import")}>
+            <span className={`chipf${type === "import" ? " on" : ""}`} role="button" onClick={() => pickType("import")}>
               <Download />
               Import
             </span>
-            <span className={`chipf${type === "export" ? " on" : ""}`} role="button" onClick={() => setType("export")}>
+            <span className={`chipf${type === "export" ? " on" : ""}`} role="button" onClick={() => pickType("export")}>
               <Upload />
               Export
             </span>
           </div>
+          <div className="v2note" style={{ marginTop: 8 }}>Import runs 3 steps (Pre-trip, Pickup, Delivery) with 6 photos, and pays 2 legs. Export adds Loading: 4 steps, 9 photos, 3 legs.</div>
         </div>
 
         <div className="field">
@@ -234,8 +230,9 @@ export function JobFormModal({
 
         <div className="two">
           <div className="field">
-            <label>Container no.</label>
-            <input className="input money" value={containerNo} onChange={(e) => setContainerNo(e.target.value)} placeholder="MSCU-441028-3" />
+            <label htmlFor="job-container">Container no. <span className="t-sub" style={{ fontWeight: 500 }}>optional until pickup</span></label>
+            <input id="job-container" className={`input money${number.error ? " bad" : ""}`} value={containerNo} onChange={(e) => setContainerNo(e.target.value)} placeholder="Not known yet" autoComplete="off" />
+            {(number.error || number.warning) && <div className="errmsg" style={number.error ? undefined : { color: "var(--amber-ink)" }}><AlertTriangle />{number.error ?? number.warning}</div>}
           </div>
         </div>
 
@@ -284,80 +281,16 @@ export function JobFormModal({
         <div className="section-lbl" style={{ margin: "22px 0 10px" }}>
           Job price — driver pay
         </div>
-        <div className="field">
-          <label>Total job price</label>
-          <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", font: "700 14px var(--f)", color: "var(--text)" }}>
-              $
-            </span>
-            <input
-              className={`input money${mismatch ? " bad" : ""}`}
-              type="number"
-              step="0.01"
-              min="0"
-              value={price}
-              onChange={(e) => {
-                setPrice(e.target.value);
-                setSubmitError(null);
-              }}
-              style={{ paddingLeft: 24, fontWeight: 700 }}
-              required
-            />
-          </div>
-          {mismatch && (
-            <div className="errmsg">
-              <AlertTriangle />
-              {money(Math.abs(diff))} {diff > 0 ? "over-allocated" : "under-allocated"} across the three legs
-            </div>
-          )}
-        </div>
-
-        <div className="card" style={{ padding: "6px 16px 14px", boxShadow: "none", marginBottom: 0 }}>
-          {LEG_LABELS.map((label, i) => (
-            <div className="legrow" key={label}>
-              <span className="ll">{label}</span>
-              <div style={{ position: "relative" }}>
-                <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", font: "700 14px var(--f)", color: "var(--text)" }}>
-                  $
-                </span>
-                <input
-                  className={`input money${mismatch ? " bad" : ""}`}
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={legs[i].amount}
-                  onChange={(e) => updateLeg(i, { amount: e.target.value })}
-                  style={{ width: 100, padding: "8px 12px 8px 22px", fontWeight: 700, color: "var(--text)" }}
-                  required
-                />
-              </div>
-              <span className="lc">
-                <select
-                  className="select"
-                  value={effectiveLegDriverId(i)}
-                  onChange={(e) => updateLeg(i, { driverId: e.target.value })}
-                  style={{ padding: "8px 12px", fontSize: 13, width: 190 }}
-                  required={!mayStayUnassigned}
-                >
-                  <option value="" disabled={!mayStayUnassigned}>
-                    {mayStayUnassigned ? "Unassigned" : "Assign a driver…"}
-                  </option>
-                  {activeDrivers.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            </div>
-          ))}
-          <div className="legtotal" style={mismatch ? { color: "var(--st-overdue-ink)" } : undefined}>
-            Legs total
-            <span className="lt money" style={mismatch ? { color: "var(--st-overdue-ink)" } : undefined}>
-              {money(legTotal)}
-            </span>
-          </div>
-        </div>
+        <LegSplit
+          label="Total job price ($)"
+          kinds={kinds}
+          price={price}
+          onPrice={(v) => { setPrice(v); setSubmitError(null); }}
+          legs={legs}
+          onLegs={(next) => { setLegs(next); setSubmitError(null); }}
+          drivers={activeDrivers}
+          mayStayUnassigned={mayStayUnassigned}
+        />
 
         {submitError ? (
           <div ref={errorRef} className="toast toast-err" style={{ margin: "8px 0 18px" }}>

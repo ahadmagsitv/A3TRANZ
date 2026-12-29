@@ -1,12 +1,12 @@
 import { Truck } from "lucide-react";
-import type { Invoice } from "@/data/contracts/invoices";
+import type { PortalInvoice } from "@/data/contracts/portal";
 import { longDay, shortDay, usd } from "@/data/repos/format";
 import { COMPANY } from "@/lib/company";
 import { invoiceTotal, METHOD_LABEL, termsLabel } from "@/lib/invoice";
 import { jobLabel } from "@/lib/jobLabel";
 
 /** The page the customer receives. Never put the driver, the unit numbers or the driver's pay on it. */
-export function InvoiceDoc({ invoice: i }: { invoice: Invoice }) {
+export function InvoiceDoc({ invoice: i }: { invoice: PortalInvoice }) {
   const total = invoiceTotal(i);
   const money = (n: number | null) => (n === null ? "—" : usd(n));
   return (

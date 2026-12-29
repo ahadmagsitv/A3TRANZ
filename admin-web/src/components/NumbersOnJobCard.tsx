@@ -1,4 +1,5 @@
 import { Camera, Hash, Info } from "lucide-react";
+import { containerLabel } from "@/lib/jobLabel";
 import type { Job } from "@/data/contracts/jobs";
 
 export function NumbersOnJobCard({ job, bare = false }: { job: Job; bare?: boolean }) {
@@ -10,7 +11,7 @@ export function NumbersOnJobCard({ job, bare = false }: { job: Job; bare?: boole
         </span>
         <div className="eb">
           <div className="el">Container no. · office, on the job card</div>
-          <div className="ev">{job.containerNo}</div>
+          <div className="ev">{containerLabel(job.containerNo)}</div>
         </div>
       </div>
       <div className="evid" style={bare ? undefined : { marginBottom: 0 }}>

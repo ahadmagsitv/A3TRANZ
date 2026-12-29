@@ -3,7 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Ban, KeyRound, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/Button";
-import { CustomerViewButton, InfoRow } from "@/components/JobCards";
+import { InfoRow } from "@/components/InfoRow";
+import { CustomerViewButton } from "@/components/JobCards";
 import { Toast } from "@/components/Toast";
 import type { Customer, PortalAction, PortalStatus } from "@/data/contracts/customers";
 import { customersRepo } from "@/data/repos/customers";
@@ -85,7 +86,7 @@ export function CustomerPortalCard({ customer: c, canManage, onChanged }: { cust
               <>
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => run("resend", `Login email sent again to ${c.email}.`)}><Send />Resend login email</Button>
                 <Button variant="secondary" size="sm" onClick={() => setConfirming("reset-password")}><RotateCcw />Reset password</Button>
-                <CustomerViewButton size="sm">View as customer</CustomerViewButton>
+                <CustomerViewButton customerId={c.id} size="sm">View as customer</CustomerViewButton>
                 <Button variant="ghost" size="sm" style={{ color: "var(--st-overdue-ink)" }} onClick={() => setConfirming("disable")}><Ban />Disable</Button>
               </>
             )}

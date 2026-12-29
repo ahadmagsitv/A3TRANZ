@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Play, Receipt } from "lucide-react";
 import { Button } from "@/components/Button";
+import { InfoRow } from "@/components/InfoRow";
 import { InvoicePill } from "@/components/InvoicePill";
 import { Toast } from "@/components/Toast";
 import { RouteLine, TrackMap } from "@/components/TrackMap";
@@ -11,21 +12,13 @@ import type { Customer } from "@/data/contracts/customers";
 import type { Job } from "@/data/contracts/jobs";
 import { clock, dayTime, duration, usd } from "@/data/repos/format";
 import { invoicesRepo } from "@/data/repos/invoices";
+import { viewAs } from "@/data/repos/portal";
 import { trackingRepo } from "@/data/repos/tracking";
 import { invoiceTotal, termsLabel } from "@/lib/invoice";
 import { trailStats } from "@/lib/trail";
 import { useLoad } from "@/lib/useLoad";
 
 const started = (job: Job) => job.status !== "pending" && job.status !== "blocked";
-
-export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="legrow">
-      <span className="ll" style={{ width: "auto" }}>{label}</span>
-      <span className="lc" style={{ color: "var(--text)", textAlign: "right" }}>{children}</span>
-    </div>
-  );
-}
 
 export function TripReplayCard({ job }: { job: Job }) {
   const router = useRouter();
@@ -97,16 +90,21 @@ export function JobPortalCard({ job, customer }: { job: Job; customer: Customer 
             {p.liveFrom && p.liveTo && <InfoRow label="Live for">{duration(Date.parse(p.liveTo) - Date.parse(p.liveFrom))}</InfoRow>}
           </>
         )}
-        <CustomerViewButton style={{ width: "100%", marginTop: 14 }}>See what the customer sees</CustomerViewButton>
+        <CustomerViewButton customerId={job.customerId} path={`/jobs/${encodeURIComponent(job.id)}`} style={{ width: "100%", marginTop: 14 }}>See what the customer sees</CustomerViewButton>
       </div>
     </div>
   );
 }
 
-/** ponytail: disabled until the customer portal (W25) exists; then link to its read-only view of the record. */
-export function CustomerViewButton({ children, style, size }: { children: ReactNode; style?: React.CSSProperties; size?: "sm" }) {
+/** Opens the customer's own portal screen, read-only. */
+export function CustomerViewButton({ customerId, path = "", children, style, size }: { customerId: string; path?: string; children: ReactNode; style?: React.CSSProperties; size?: "sm" }) {
+  const router = useRouter();
+  const open = () => {
+    viewAs.set(customerId);
+    router.push(`/portal${path}`);
+  };
   return (
-    <Button variant="secondary" size={size} disabled title="Available once the customer portal is built" style={{ ...style, opacity: 0.45 }}>
+    <Button variant="secondary" size={size} style={style} onClick={open}>
       <Eye />
       {children}
     </Button>

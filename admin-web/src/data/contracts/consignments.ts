@@ -1,9 +1,10 @@
-import type { ContainerEntry, ContainerSize } from "@a3/domain";
+import type { ContainerSize } from "@a3/domain";
 import type { JobStatus, JobType, Priority, TimelineEvent } from "./jobs";
 
 export interface ConsignmentContainer {
   jobId: string;
   seq: number;
+  /** Empty until it is known. The driver cannot confirm pickup without it. */
   containerNo: string;
   size: ContainerSize;
   driverId: string | null;
@@ -16,12 +17,16 @@ export interface ConsignmentContainer {
   price: number;
   /** Driver pay on this container; starts as the consignment's legs. */
   legs: LegAmounts;
+  startAt: string;
+  dueAt: string;
+  customerRate: number | null;
   live: boolean;
 }
 
 export interface LegAmounts {
   pickup: number;
-  loading: number;
+  /** Exports only: an import has no loading step, so no loading pay. */
+  loading?: number;
   delivery: number;
 }
 
@@ -59,17 +64,21 @@ export interface ConsignmentDraft extends ConsignmentDetails {
   legs: LegAmounts;
   customerRate: number | null;
   notifyCustomer: boolean;
-  containers: ContainerEntry[];
+  /** How many jobs to create, all unassigned and without a container number. */
+  jobCount: number;
+  size: ContainerSize;
 }
 
-/** The driver of each leg. The same id three times when one driver runs the whole job. */
-export type LegDrivers = Record<keyof LegAmounts, string>;
-
-export interface ContainerAssignment {
-  jobId: string;
-  legDrivers: LegDrivers;
-  /** Left out when the container keeps the pay it already has. Otherwise the job's price becomes their sum. */
-  legAmounts?: LegAmounts;
+/** What the office fills in to put one job of a consignment on the road. */
+export interface JobAssignment {
+  containerNo: string;
+  size: ContainerSize;
+  startAt: string;
+  dueAt: string;
+  /** Left out when the role may not see what the customer is billed. */
+  customerRate?: number | null;
+  price: number;
+  legs: { kind: keyof LegAmounts; amount: number; driverId: string }[];
   truckId: string;
   chassisId: string;
 }
@@ -79,6 +88,7 @@ export interface ConsignmentsRepo {
   get(id: string): Promise<Consignment | null>;
   create(draft: ConsignmentDraft): Promise<Consignment>;
   update(id: string, details: ConsignmentDetails): Promise<Consignment>;
-  addContainers(id: string, containers: ContainerEntry[]): Promise<Consignment>;
-  assign(id: string, assignments: ContainerAssignment[]): Promise<Consignment>;
+  assignJob(id: string, jobId: string, job: JobAssignment): Promise<Consignment>;
+  /** One more job, already assigned. */
+  addJob(id: string, job: JobAssignment): Promise<Consignment>;
 }

@@ -1,4 +1,4 @@
-import type { Consignment, ConsignmentContainer, LegAmounts } from "@/data/contracts/consignments";
+import type { Consignment, ConsignmentContainer } from "@/data/contracts/consignments";
 import type { JobStatus } from "@/data/contracts/jobs";
 
 type Bucket = "done" | "review" | "progress" | "pending" | "open";
@@ -36,10 +36,6 @@ export function consignmentStatus(c: Progress, now = Date.now()): JobStatus {
   if (total > 0 && n.done + n.review === total) return "awaiting_approval";
   return n.done + n.review + n.progress > 0 ? "in_progress" : "pending";
 }
-
-/** Added up in cents, so 33.33 + 33.33 + 33.34 is exactly 100. */
-export const legTotal = (l: LegAmounts): number =>
-  [l.pickup, l.loading, l.delivery].reduce((sum, x) => sum + Math.round(x * 100), 0) / 100;
 
 export const consignmentValue = (c: Pick<Consignment, "containers">): number =>
   c.containers.reduce((sum, x) => sum + x.price, 0);

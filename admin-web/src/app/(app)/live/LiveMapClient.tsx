@@ -9,6 +9,7 @@ import {
 import { Topbar } from "@/components/Topbar";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
+import { CustomerViewButton } from "@/components/JobCards";
 import { JobTypeChip } from "@/components/JobTypeChip";
 import { LoadError } from "@/components/LoadError";
 import { Skeleton } from "@/components/Skeleton";
@@ -20,7 +21,7 @@ import { ago, clock, shortName } from "@/data/repos/format";
 import { jobsRepo } from "@/data/repos/jobs";
 import { trackingRepo } from "@/data/repos/tracking";
 import type { LivePosition } from "@/data/contracts/tracking";
-import { jobLabel } from "@/lib/jobLabel";
+import { containerLabel, jobLabel } from "@/lib/jobLabel";
 import { useLoad } from "@/lib/useLoad";
 
 const REFRESH_MS = 30_000;
@@ -389,7 +390,7 @@ function SelectedPanel({
           <div style={{ padding: "16px 20px" }}>
             <div style={{ font: "700 15px var(--f)", color: "var(--text)" }}>{job.title}</div>
             <div className="t-sub" style={{ marginTop: 3 }}>
-              {[customer, job.containerNo !== "—" && job.containerNo].filter(Boolean).join(" · ")}
+              {[customer, containerLabel(job.containerNo)].filter(Boolean).join(" · ")}
             </div>
           </div>
         </div>
@@ -408,10 +409,15 @@ function SelectedPanel({
               <span>Live location leaves their portal the moment {first} submits the delivery documents.</span>
             </Toast>
           </div>
+          {job && (
+            <CustomerViewButton customerId={job.customerId} path={`/jobs/${encodeURIComponent(p.jobId)}`} size="sm" style={{ width: "100%", marginTop: 12 }}>
+              Customer view
+            </CustomerViewButton>
+          )}
           <Button
             variant="secondary"
             size="sm"
-            style={{ width: "100%", marginTop: 12 }}
+            style={{ width: "100%", marginTop: 8 }}
             onClick={() => router.push(`/jobs/${encodeURIComponent(p.jobId)}/replay`)}
           >
             <Play />

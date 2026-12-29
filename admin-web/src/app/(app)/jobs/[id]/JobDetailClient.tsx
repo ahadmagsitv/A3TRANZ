@@ -1,6 +1,6 @@
 "use client";
 import { use, useCallback, useEffect, useMemo, useState, type FormEvent, Fragment } from "react";
-import { jobLabel } from "@/lib/jobLabel";
+import { containerLabel, jobLabel } from "@/lib/jobLabel";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -267,7 +267,7 @@ export default function JobDetailClient({
                 {chatError}
               </span>
             )}
-            <CustomerViewButton>Customer view</CustomerViewButton>
+            <CustomerViewButton customerId={job.customerId} path={`/jobs/${encodeURIComponent(job.id)}`}>Customer view</CustomerViewButton>
             <RoleGate role={user.role} cap="updateJobs">
               <Button variant="secondary" onClick={() => setShowEdit(true)}>
                 <Pencil />
@@ -288,12 +288,10 @@ export default function JobDetailClient({
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
           {job.truckId && <UnitChip icon={<TruckIcon />}>{job.truckId}</UnitChip>}
           {job.chassisId && <UnitChip icon={<Container />}>{job.chassisId}</UnitChip>}
-          {job.containerNo && job.containerNo !== "—" && (
-            <UnitChip icon={<Hash />}>{job.containerNo}</UnitChip>
-          )}
+          <UnitChip icon={<Hash />}>{containerLabel(job.containerNo)}</UnitChip>
           {job.consignment && (
             <Link href={`/consignments/${job.consignment.id}`}>
-              <UnitChip icon={<Boxes />}>{job.consignment.id} · container {job.consignment.seq} of {job.consignment.total}</UnitChip>
+              <UnitChip icon={<Boxes />}>{job.consignment.id} · job {job.consignment.seq} of {job.consignment.total}</UnitChip>
             </Link>
           )}
         </div>

@@ -19,26 +19,11 @@ import { useStore } from "@/data/repos/useStore";
 import type { Invoice, InvoiceFields } from "@/data/contracts/invoices";
 import { invoiceState, invoiceTotal, METHOD_LABEL, termsLabel } from "@/lib/invoice";
 import { jobLabel } from "@/lib/jobLabel";
+import { printPage } from "@/lib/print";
 import { can } from "@/lib/rbac";
 import { useLoad } from "@/lib/useLoad";
 
 const TERMS = [15, 30, 45, 0];
-
-/** ponytail: the browser's own Save as PDF. Swap for GET /invoices/:id/pdf when the server renders it. */
-function printInvoice(id: string) {
-  const title = document.title;
-  document.title = id;
-  document.body.classList.add("print-invoice");
-  window.addEventListener(
-    "afterprint",
-    () => {
-      document.title = title;
-      document.body.classList.remove("print-invoice");
-    },
-    { once: true },
-  );
-  window.print();
-}
 
 export default function InvoiceClient({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -91,7 +76,7 @@ export default function InvoiceClient({ params }: { params: Promise<{ id: string
   }
 
   const download = (
-    <Button variant={editing ? "secondary" : "primary"} disabled={locked || editing} style={editing ? { opacity: 0.45 } : dim} onClick={() => printInvoice(id)} title={editing ? "Save the invoice first" : undefined}>
+    <Button variant={editing ? "secondary" : "primary"} disabled={locked || editing} style={editing ? { opacity: 0.45 } : dim} onClick={() => printPage(id)} title={editing ? "Save the invoice first" : undefined}>
       {locked ? <Lock /> : <Download />}
       Download PDF
     </Button>

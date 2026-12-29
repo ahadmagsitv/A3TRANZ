@@ -2,9 +2,7 @@ import { AuthError, type AuthErrorCode } from "@a3/domain";
 
 export const BASE = process.env.NEXT_PUBLIC_API_URL ?? "https://backend.a3tranz.appcrops.com";
 
-const TOKEN_KEY = "a3.token";
-
-export const token = {
+const tokenStore = (TOKEN_KEY: string) => ({
   get: (): string | null =>
     typeof window === "undefined"
       ? null
@@ -15,12 +13,18 @@ export const token = {
     window.sessionStorage.removeItem(TOKEN_KEY);
     if (t) (remember ? window.localStorage : window.sessionStorage).setItem(TOKEN_KEY, t);
   },
-};
+});
+
+export const token = tokenStore("a3.token");
+/** The customer portal's own login. Never sent to an office endpoint, and the office token never to the portal's. */
+export const portalToken = tokenStore("a3.portal-token");
 
 interface ApiErrorBody {
   code?: string;
   message?: string;
   field?: "email" | "password";
+  attemptsLeft?: number;
+  lockedUntil?: string;
 }
 
 type SessionEndedHandler = (reason: string) => void;
@@ -34,11 +38,13 @@ export function onSessionEnded(fn: SessionEndedHandler): () => void {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string, message: string) {
+  readonly body: ApiErrorBody;
+  constructor(status: number, code: string, message: string, body: ApiErrorBody = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
@@ -53,6 +59,8 @@ const AUTH_CODES = new Set<string>([
 export interface ApiInit {
   method?: string;
   body?: unknown;
+  /** Sign the request with the customer portal's token. */
+  portal?: boolean;
 }
 
 /** V2 screens without a V2 backend: NEXT_PUBLIC_V2_DEMO=1 answers the CR-02 endpoints in the browser. */
@@ -65,7 +73,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
 }
 
 async function request<T>(path: string, init: ApiInit = {}): Promise<T> {
-  const t = token.get();
+  const t = (init.portal ? portalToken : token).get();
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -88,6 +96,8 @@ async function request<T>(path: string, init: ApiInit = {}): Promise<T> {
     const e = body as ApiErrorBody;
     const code = e.code ?? "error";
     const message = e.message ?? `Request failed (${res.status}).`;
+
+    if (init.portal) throw new ApiError(res.status, code, message, e);
 
     if (res.status === 401 || code === "inactive_account") {
       if (!path.startsWith("/auth/login")) {

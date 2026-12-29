@@ -1,40 +1,40 @@
 import {
   can,
-  checkContainers,
+  checkContainerNo,
   containerCheckDigit,
   slotLabels,
   stepOrder,
-  type ContainerEntry,
+  type ContainerSize,
 } from "@a3/domain";
-import { legTotal } from "@/lib/consignment";
+import { answerPortal } from "./demoPortal";
+import { legKinds, legTotal, type LegKind } from "@/lib/legs";
 import type {
   Consignment,
   ConsignmentContainer,
   ConsignmentDetails,
   ConsignmentDraft,
-  ContainerAssignment,
+  JobAssignment,
   LegAmounts,
-  LegDrivers,
 } from "@/data/contracts/consignments";
 import type { ChatGroup, GroupDraft, GroupMember, GroupPerson } from "@/data/contracts/groups";
 import type { Invoice, InvoiceFields, Payment } from "@/data/contracts/invoices";
 import type { JobStatus, JobStep, JobType, TimelineEvent } from "@/data/contracts/jobs";
 import type { LatLng, LivePosition, Trail } from "@/data/contracts/tracking";
 import type { AuthUser, Role } from "@/data/contracts/auth";
-import { ApiError, type ApiInit } from "@/data/repos/api";
+import { ApiError, portalToken, token, type ApiInit } from "@/data/repos/api";
 import { addDays, shortName, ymd } from "@/data/repos/format";
 import type { ApiMessage } from "@/data/repos/chat";
 
 /**
  * Stand-in for the CR-02 backend, used only with NEXT_PUBLIC_V2_DEMO=1.
- * Anything it does not answer goes to the real API. State lives in this tab's sessionStorage.
+ * Anything it does not answer goes to the real API. State lives in this browser's localStorage, so an office tab and a portal tab see the same data.
  */
 
 type Real = <T>(path: string, init?: ApiInit) => Promise<T>;
 type Extras = Record<string, unknown>;
-type Step = JobStep;
+export type Step = JobStep;
 
-interface DemoJob {
+export interface DemoJob {
   id: string;
   title: string;
   type: JobType;
@@ -61,7 +61,15 @@ type Batch = Omit<Consignment, "containers"> & {
   containers: Pick<ConsignmentContainer, "jobId" | "seq" | "size">[];
 };
 
-interface State {
+export interface DemoCustomer {
+  id: string;
+  name: string;
+  email: string | null;
+  contactName: string | null;
+  phone: string | null;
+}
+
+export interface State {
   nextJob: number;
   nextInvoice: number;
   nextId: number;
@@ -75,9 +83,14 @@ interface State {
   groups: ChatGroup[];
   groupMessages: Record<string, (ApiMessage & { authorId: string })[]>;
   people: GroupPerson[];
+  customers: DemoCustomer[];
+  /** Jobs of the real API, as last seen. */
+  base: Record<string, DemoJob>;
+  portalLogins: Record<string, { hash: string | null; failed: number; lockedUntil: string | null }>;
+  portalResets: Record<string, { email: string; until: number }>;
 }
 
-const KEY = "a3.v2-demo";
+const KEY = "a3.v2-demo-4";
 const MIN = 60_000;
 const ISO = (ms: number) => new Date(ms).toISOString();
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -109,11 +122,23 @@ const fail = (status: number, message: string): never => {
 let state: State | null = null;
 let seeding: Promise<State> | null = null;
 
-const save = () => sessionStorage.setItem(KEY, JSON.stringify(state));
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    // Update in place: a request in this tab may be holding the object.
+    if (state && e.newValue) Object.assign(state, JSON.parse(e.newValue));
+    else state = null;
+  });
+}
+
+/** ponytail: the last tab to save wins. Fine for one person clicking through a demo. */
+const save = () => {
+  if (state) localStorage.setItem(KEY, JSON.stringify(state));
+};
 
 async function load(real: Real): Promise<State> {
   if (state) return state;
-  const stored = sessionStorage.getItem(KEY);
+  const stored = localStorage.getItem(KEY);
   if (stored) return (state = JSON.parse(stored) as State);
   seeding ??= seed(real).then((s) => {
     state = s;
@@ -125,14 +150,26 @@ async function load(real: Real): Promise<State> {
   return seeding;
 }
 
+/** The portal opened without an office login in this browser: enough made-up data to look around. */
+const NO_OFFICE: [{ user: AuthUser }, { customers: DemoCustomer[] }, { drivers: { id: string; name: string; initials: string; active: boolean }[] }, { units: { id: string; kind: string; outOfService: boolean }[] }, { jobs: DemoJob[] }] = [
+  { user: { id: "demo-maria", name: "Maria", initials: "MK", role: "admin", email: "" } as AuthUser },
+  {
+    customers: [["Bayou Freight", "bayoufreight"], ["Gulf Coast Logistics LLC", "gulfcoastlogistics"], ["Harborline Imports", "harborlineimports"], ["Sabine Industrial", "sabineindustrial"]]
+      .map(([name, domain], i) => ({ id: `demo-c${i}`, name: name!, email: `dispatch@${domain}.com`, contactName: "Operations", phone: `+1 713 555 030${i}` })),
+  },
+  { drivers: [{ id: "demo-d1", name: "Driver One", initials: "D1", active: true }, { id: "demo-d2", name: "Driver Two", initials: "D2", active: true }] },
+  { units: [] },
+  { jobs: [] },
+];
+
 async function seed(real: Real): Promise<State> {
-  const [{ user }, { customers }, { drivers }, { units }, { jobs }] = await Promise.all([
+  const [{ user }, { customers }, { drivers }, { units }, { jobs }] = await (token.get() ? Promise.all([
     real<{ user: AuthUser }>("/auth/me"),
-    real<{ customers: { id: string; name: string; email: string }[] }>("/customers"),
+    real<{ customers: DemoCustomer[] }>("/customers"),
     real<{ drivers: { id: string; name: string; initials: string; active: boolean }[] }>("/drivers"),
     real<{ units: { id: string; kind: string; outOfService: boolean }[] }>("/fleet"),
     real<{ jobs: DemoJob[] }>("/jobs"),
-  ]);
+  ]) : Promise.resolve(NO_OFFICE));
   const crew = drivers.filter((d) => d.active);
   const trucks = units.filter((u) => u.kind === "truck" && !u.outOfService);
   const chassis = units.filter((u) => u.kind === "chassis" && !u.outOfService);
@@ -140,7 +177,8 @@ async function seed(real: Real): Promise<State> {
   const highest = Math.max(0, ...jobs.map((j) => Number(/(\d+)$/.exec(j.id)?.[1] ?? 0)));
 
   const s: State = {
-    nextJob: highest + 1,
+    // ponytail: leaves room for 100 jobs made on the real API before the numbers meet.
+    nextJob: highest + 101,
     nextInvoice: 1044,
     nextId: 1,
     me: user,
@@ -152,6 +190,10 @@ async function seed(real: Real): Promise<State> {
     invoices: [],
     groups: [],
     groupMessages: {},
+    customers,
+    base: Object.fromEntries(jobs.map((j) => [j.id, j])),
+    portalLogins: {},
+    portalResets: {},
     people: [
       ...drivers.map((d) => ({ id: d.id, name: d.name, initials: d.initials, role: "driver" as Role })),
       { id: user.id, name: user.name, initials: user.initials, role: user.role },
@@ -172,18 +214,20 @@ async function seed(real: Real): Promise<State> {
       type: "import", description: "", bookingNo: `BKG-${71000 + n * 7}`, customerRef: "",
       pickupLocation: "Barbours Cut Terminal B, La Porte, TX", deliveryLocation: "4200 Clay St, Houston, TX 77023",
       mapQuery: "29.7455,-95.3495", startAt: addDays(today, created), dueAt: `${addDays(today, created + 5)}T14:00:00`,
-      priority: "med", rate: 120, legs: { pickup: 40, loading: 40, delivery: 40 }, customerRate: 175,
+      priority: "med", rate: 120, legs: { pickup: 60, delivery: 60 }, customerRate: 175,
       notifyCustomer: true, ...d,
-      containers: plan.map((_, i) => ({ containerNo: containerNo(440912 + n * 1000 + i * 37), size: "40HC" })),
+      jobCount: plan.length, size: "40HC",
     };
     const made = createBatch(s, draft, `CN-${String(n).padStart(4, "0")}`, ISO(now + created * 86_400_000));
     plan.forEach(([status, step], i) => {
       const job = s.jobs[made.containers[i]!.jobId]!;
       s.steps[job.id] = step;
+      if (d.type !== "export") job.containerNo = containerNo(440912 + n * 1000 + i * 37);
+      if (step !== "pretrip" && step !== "pickup" && status !== "pending") job.sealNo = `SL-${778100 + s.nextJob + i}`;
       job.status = status;
       if (crew.length && !(status === "pending" && step === "delivery")) {
         const d2 = crew[i % crew.length]!;
-        put(s, job, d2.id, trucks[i % Math.max(1, trucks.length)]?.id ?? null, chassis[i % Math.max(1, chassis.length)]?.id ?? null);
+        put(job, d2.id, trucks[i % Math.max(1, trucks.length)]?.id ?? null, chassis[i % Math.max(1, chassis.length)]?.id ?? null);
       } else {
         s.steps[job.id] = "pretrip";
       }
@@ -207,7 +251,7 @@ async function seed(real: Real): Promise<State> {
   batch(24, { title: "Bayport import — Navigation Blvd", customerId: cust(2), customerRate: 95 }, Array(5).fill(done), -40);
   batch(31, { title: "Terminal B import — Clay St DC", customerId: cust(0) }, [
     done, done, ["pending", "pretrip"], done, ["awaiting_approval", "delivery"], ["awaiting_approval", "delivery"],
-    ["in_progress", "pickup"], ["in_progress", "delivery"], ["in_progress", "delivery"], ["pending", "pretrip"], none, none,
+    ["in_progress", "delivery"], ["in_progress", "delivery"], ["in_progress", "pickup"], ["pending", "pretrip"], none, none,
   ], -3);
   batch(34, {
     title: "Export run — Bayou yard to Barbours Cut", type: "export", customerId: cust(1), customerRate: null,
@@ -256,6 +300,7 @@ const view = (s: State, b: Batch): Consignment => ({
       ...c, containerNo: j.containerNo ?? "", driverId: j.driverId, truckId: j.truckId, chassisId: j.chassisId,
       driverIds: [...new Set(j.legs.flatMap((l) => l.driverId ?? []))],
       status: j.status, stage: stageLabel(s, j), price: j.price ?? 0, legs: Object.fromEntries(j.legs.map((l) => [l.kind, l.amount])) as unknown as LegAmounts, live: j.status === "in_progress",
+      startAt: j.assignedAt ?? b.startAt, dueAt: j.dueAt ?? b.dueAt, customerRate: (j.customerRate as number | null) ?? null,
     };
   }),
 });
@@ -264,47 +309,63 @@ function log(b: Batch, title: string, meta: string, tone: TimelineEvent["tone"],
   b.activity.unshift({ id: `${b.id}-${b.activity.length}`, title, meta, at: ISO(at), tone });
 }
 
-function addJobs(s: State, b: Batch, entries: ContainerEntry[]) {
-  for (const e of entries) {
+const legsOf = (type: JobType, amounts: LegAmounts) => legKinds(type).map((kind) => ({ kind, amount: amounts[kind] ?? 0 }));
+
+function addJobs(s: State, b: Batch, count: number, size: ContainerSize) {
+  for (let i = 0; i < count; i++) {
     const id = `A3-${String(s.nextJob++).padStart(4, "0")}`;
     s.jobs[id] = {
       id, title: b.title, type: b.type, customerId: b.customerId, driverId: null, status: "pending",
       priority: b.priority === "med" ? "medium" : b.priority, price: b.rate,
-      legs: (["pickup", "loading", "delivery"] as const).map((kind) => ({ kind, driverId: null, amount: b.legs[kind] })),
-      containerNo: e.containerNo, sealNo: null, truckId: null, chassisId: null,
+      legs: legsOf(b.type, b.legs).map((l) => ({ ...l, driverId: null })),
+      containerNo: null, sealNo: null, truckId: null, chassisId: null,
       pickupLocation: b.pickupLocation, deliveryLocation: b.deliveryLocation, mapQuery: null,
       assignedAt: b.startAt, dueAt: b.dueAt, timeline: [], customerRate: b.customerRate, emailOnStart: true,
     };
     s.steps[id] = "pretrip";
-    b.containers.push({ jobId: id, seq: b.containers.length + 1, size: e.size });
+    b.containers.push({ jobId: id, seq: b.containers.length + 1, size });
   }
 }
 
-const openContainers = (s: State) =>
-  new Set(Object.values(s.jobs).filter((j) => j.status !== "done").map((j) => j.containerNo ?? ""));
+/** The server's rules for one job. */
+function assignJob(s: State, b: Batch, jobId: string, a: JobAssignment) {
+  const job = s.jobs[jobId]!;
+  const taken = new Map([
+    ...Object.values(s.jobs).filter((j) => j.status !== "done" && j.customerId === b.customerId).map((j) => [j.containerNo ?? "", `open job #${j.id}`] as const),
+    ...b.containers.map((c) => [s.jobs[c.jobId]!.containerNo ?? "", b.id] as const),
+  ]);
+  if (job.containerNo) taken.delete(job.containerNo);
+  const number = checkContainerNo(a.containerNo, taken);
+  if (number.error) fail(422, number.error);
+  checkLegs(b.type, a.price, a.legs);
+  if (a.legs.some((l) => !l.driverId) || !a.truckId || !a.chassisId) fail(422, "Every leg needs a driver, and the job needs a truck and a chassis.");
+  Object.assign(job, {
+    containerNo: number.containerNo || null, assignedAt: a.startAt, dueAt: a.dueAt, price: a.price, legs: a.legs,
+    driverId: a.legs[0]!.driverId, truckId: a.truckId, chassisId: a.chassisId,
+    ...(a.customerRate !== undefined && { customerRate: a.customerRate }),
+  });
+  b.containers.find((c) => c.jobId === jobId)!.size = a.size;
+}
 
-function validated(s: State, entries: ContainerEntry[]): ContainerEntry[] {
-  const rows = checkContainers(entries, openContainers(s));
-  const bad = rows.find((r) => r.error);
-  if (!rows.length) fail(422, "Add at least one container.");
-  if (bad) fail(422, `Row ${bad.row}: ${bad.error}`);
-  return rows;
+function checkLegs(type: JobType, price: number, legs: { kind: LegKind; amount: number }[]) {
+  if (legs.map((l) => l.kind).join() !== legKinds(type).join()) fail(422, type === "import" ? "An import has no loading leg." : "An export needs all three legs.");
+  if (legTotal(legs.map((l) => l.amount)) !== price) fail(422, "The legs must add up to the price.");
 }
 
 function createBatch(s: State, d: ConsignmentDraft, id: string, createdAt: string): Batch {
-  const { containers, notifyCustomer, mapQuery, ...rest } = d;
+  const { jobCount, size, notifyCustomer, mapQuery, ...rest } = d;
   void notifyCustomer;
   void mapQuery;
   const b: Batch = { ...rest, id, createdAt, containers: [], activity: [] };
-  addJobs(s, b, containers);
-  log(b, `Consignment created · ${containers.length} jobs generated`, s.me.name, "pending", Date.parse(createdAt));
+  addJobs(s, b, jobCount, size);
+  log(b, `Consignment created · ${jobCount} job${jobCount === 1 ? "" : "s"}`, s.me.name, "pending", Date.parse(createdAt));
   s.batches.unshift(b);
   return b;
 }
 
-function put(s: State, job: DemoJob, driver: string | LegDrivers, truckId: string | null, chassisId: string | null) {
-  const legs = job.legs.map((l) => ({ ...l, driverId: typeof driver === "string" ? driver : driver[l.kind as keyof LegDrivers] }));
-  Object.assign(job, { driverId: legs[0]?.driverId ?? null, truckId, chassisId, legs });
+function put(job: DemoJob, driver: string, truckId: string | null, chassisId: string | null) {
+  const legs = job.legs.map((l) => ({ ...l, driverId: driver }));
+  Object.assign(job, { driverId: driver, truckId, chassisId, legs });
 }
 
 function invoiceFor(s: State, job: DemoJob, customer: { id: string; name: string } | undefined, day = 0): Invoice {
@@ -442,9 +503,22 @@ const decorate = (s: State, job: DemoJob): DemoJob => {
 };
 
 export async function demoApi<T>(path: string, init: ApiInit, real: Real): Promise<T> {
+  const seen = /^\/customers\/([^/]+)\/portal\/view-as(\/.*)$/.exec(path);
+  if (seen || path.startsWith("/portal/")) {
+    const s = await load(real);
+    const method = init.method ?? "GET";
+    try {
+      return clone(await answerPortal(s, {
+        path: seen ? seen[2]! : path.slice("/portal".length), method, body: init.body as Record<string, unknown>,
+        token: portalToken.get(), as: seen ? decodeURIComponent(seen[1]!) : undefined,
+      }, { live, trail: (job, step) => trail(decorate(s, job), step), photo: PHOTO })) as T;
+    } finally {
+      if (method !== "GET") save();
+    }
+  }
   if (path.startsWith("/auth/")) {
     if (path === "/auth/login" || path === "/auth/logout") {
-      sessionStorage.removeItem(KEY);
+      localStorage.removeItem(KEY);
       state = null;
     }
     return real<T>(path, init);
@@ -454,6 +528,12 @@ export async function demoApi<T>(path: string, init: ApiInit, real: Real): Promi
   if (result === undefined) return real<T>(path, init);
   if ((init.method ?? "GET") !== "GET") save();
   return clone(result) as T;
+}
+
+function remember(s: State, jobs: DemoJob[]) {
+  const changed = jobs.filter((j) => JSON.stringify(s.base[j.id]) !== JSON.stringify(j));
+  for (const j of changed) s.base[j.id] = j;
+  if (changed.length) save();
 }
 
 async function answer(s: State, path: string, init: ApiInit, real: Real): Promise<unknown> {
@@ -469,6 +549,7 @@ async function answer(s: State, path: string, init: ApiInit, real: Real): Promis
         const qs = new URLSearchParams(query);
         const cn = qs.get("consignment_id");
         const { jobs } = await real<{ jobs: DemoJob[] }>(path);
+        remember(s, jobs);
         const q = qs.get("q")?.toLowerCase();
         const mine = Object.values(s.jobs).reverse().filter((j) =>
           (!qs.get("status") || j.status === qs.get("status")) && (!qs.get("driverId") || j.driverId === qs.get("driverId")) &&
@@ -483,6 +564,12 @@ async function answer(s: State, path: string, init: ApiInit, real: Real): Promis
     const own = s.jobs[id];
     if (action === "trail") return { trail: trail(decorate(s, own ?? (await real<{ job: DemoJob }>(`/jobs/${rawId}`)).job), s.steps[id]) };
     if (own) {
+      const batch = s.batches.find((x) => x.containers.some((c) => c.jobId === id));
+      if (method === "PATCH" && !action && batch) {
+        assignJob(s, batch, id, body as unknown as JobAssignment);
+        log(batch, `#${id} assigned`, s.me.name, "progress");
+        return { job: decorate(s, own) };
+      }
       if (action === "notes") return { notes: [] };
       if (method === "PUT") {
         const { startDate, dueDate, notifyCustomer, ...rest } = body as Record<string, unknown> & { startDate: string; dueDate: string };
@@ -507,6 +594,7 @@ async function answer(s: State, path: string, init: ApiInit, real: Real): Promis
     if (action === "approve") {
       invoiceFor(s, { ...r.job, ...s.jobExtras[id] }, (await real<{ customer: { id: string; name: string } }>(`/customers/${r.job.customerId}`)).customer);
     }
+    if (r?.job) remember(s, [r.job]);
     return r?.job ? { job: decorate(s, r.job) } : r;
   }
 
@@ -514,17 +602,21 @@ async function answer(s: State, path: string, init: ApiInit, real: Real): Promis
     if (method === "DELETE") return undefined;
     const merge = (c: { id: string }) => ({ ...c, ...s.customerExtras[c.id] });
     if (!id && method === "GET") {
-      const r = await real<{ customers: { id: string }[] }>(path);
+      const r = await real<{ customers: DemoCustomer[] }>(path);
+      s.customers = r.customers;
       return { customers: r.customers.map(merge) };
     }
     if (action === "portal") {
       const next = { invite: "invited", resend: "invited", "reset-password": null, disable: "disabled", enable: "active" }[sub ?? ""];
       const x = (s.customerExtras[id!] ??= {});
       if (next && !(sub === "resend" && x.portalStatus === "active")) x.portalStatus = next;
+      if (sub === "invite" || sub === "reset-password") x.mustSetPassword = true;
+      if (sub === "reset-password") delete s.portalLogins[s.customers.find((c) => c.id === id)?.email?.toLowerCase() ?? ""];
       if (sub === "invite" || sub === "resend") Object.assign(x, { portalInvitedAt: ISO(Date.now()), portalInvitedBy: s.me.name });
       return { customer: merge((await real<{ customer: { id: string } }>(`/customers/${rawId}`)).customer) };
     }
-    const { customer } = await real<{ customer: { id: string } }>(path, init);
+    const { customer } = await real<{ customer: DemoCustomer }>(path, init);
+    s.customers = [...s.customers.filter((c) => c.id !== customer.id), customer];
     if (body) {
       const x = (s.customerExtras[customer.id] ??= {});
       for (const k of ["contactTitle", "address", "deliveryNotes", "paymentTermsDays", "billingEmail"]) {
@@ -538,9 +630,10 @@ async function answer(s: State, path: string, init: ApiInit, real: Real): Promis
     if (!id) {
       if (method === "GET") return { consignments: s.batches.map((b) => view(s, b)) };
       const d = body as unknown as ConsignmentDraft;
-      if (Math.abs(d.legs.pickup + d.legs.loading + d.legs.delivery - d.rate) > 0.001) fail(422, "The three legs must add up to the rate.");
+      if (!Number.isInteger(d.jobCount) || d.jobCount < 1 || d.jobCount > 99) fail(422, "Number of jobs must be a whole number from 1 to 99.");
+      checkLegs(d.type, d.rate, legsOf(d.type, d.legs));
       const n = Math.max(0, ...s.batches.map((b) => Number(b.id.slice(3)))) + 1;
-      return { consignment: view(s, createBatch(s, { ...d, containers: validated(s, d.containers) }, `CN-${String(n).padStart(4, "0")}`, ISO(Date.now()))) };
+      return { consignment: view(s, createBatch(s, d, `CN-${String(n).padStart(4, "0")}`, ISO(Date.now()))) };
     }
     const b = s.batches.find((x) => x.id === id) ?? fail(404, "Consignment not found.");
     if (method === "PATCH") {
@@ -550,19 +643,21 @@ async function answer(s: State, path: string, init: ApiInit, real: Real): Promis
         const j = s.jobs[c.jobId]!;
         if (j.status === "pending") Object.assign(j, { title: d.title, dueAt: d.dueAt, assignedAt: d.startAt, priority: d.priority === "med" ? "medium" : d.priority });
       }
-    } else if (action === "containers") {
-      const entries = validated(s, body.containers as ContainerEntry[]);
-      addJobs(s, b, entries);
-      log(b, `${entries.length} container${entries.length === 1 ? "" : "s"} added`, s.me.name, "pending");
-    } else if (action === "assign") {
-      const list = body.assignments as ContainerAssignment[];
-      for (const a of list) {
-        const job = s.jobs[a.jobId] ?? fail(404, "Job not found.");
-        put(s, job, a.legDrivers, a.truckId, a.chassisId);
-        const pay = a.legAmounts;
-        if (pay) Object.assign(job, { price: legTotal(pay), legs: job.legs.map((l) => ({ ...l, amount: pay[l.kind as keyof LegAmounts] })) });
+    } else if (action === "jobs") {
+      const a = body as unknown as JobAssignment;
+      const jobId = `A3-${String(s.nextJob).padStart(4, "0")}`;
+      addJobs(s, b, 1, a.size);
+      try {
+        assignJob(s, b, jobId, a);
+      } catch (e) {
+        // Nothing is created when the job itself is refused.
+        b.containers.pop();
+        delete s.jobs[jobId];
+        delete s.steps[jobId];
+        s.nextJob--;
+        throw e;
       }
-      log(b, `${list.length} container${list.length === 1 ? "" : "s"} assigned`, s.me.name, "progress");
+      log(b, `#${jobId} added and assigned`, s.me.name, "progress");
     }
     return { consignment: view(s, b) };
   }

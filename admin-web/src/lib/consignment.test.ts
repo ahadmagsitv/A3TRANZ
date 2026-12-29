@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { legTotal, consignmentStatus, countBuckets } from "./consignment.ts";
+import { consignmentStatus, countBuckets } from "./consignment.ts";
 
 type Row = Parameters<typeof countBuckets>[0]["containers"][number];
 const row = (status: Row["status"], driverId: string | null = "D", live = false): Row => ({ status, driverId, live });
@@ -19,6 +19,3 @@ assert.deepEqual(
   { done: 0, review: 0, progress: 1, pending: 2, open: 1 },
 );
 console.log("consignment ok");
-
-assert.equal(legTotal({ pickup: 0.1, loading: 0.2, delivery: 0 }), 0.3);
-assert.equal(legTotal({ pickup: 33.33, loading: 33.33, delivery: 33.34 }), 100);

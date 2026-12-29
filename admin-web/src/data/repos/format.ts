@@ -57,6 +57,12 @@ export function ymd(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** ISO timestamp → the value a datetime-local input wants, in local time. */
+export const localInput = (iso: string): string => {
+  const d = new Date(iso);
+  return `${ymd(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
 export function addDays(day: string, days: number): string {
   const d = new Date(`${day}T00:00:00`);
   d.setDate(d.getDate() + days);

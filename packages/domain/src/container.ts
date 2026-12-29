@@ -6,17 +6,6 @@ export const CONTAINER_SIZE_LABEL: Record<ContainerSize, string> = {
   '20STD': "20' std",
 };
 
-export interface ContainerEntry {
-  containerNo: string;
-  size: ContainerSize;
-}
-
-export interface CheckedContainer extends ContainerEntry {
-  row: number;
-  error: string | null;
-  warning: string | null;
-}
-
 /** `mscu5523106` / `MSCU 552310 6` → `MSCU-552310-6`; null when it is not ISO 6346 shaped. */
 export function normalizeContainerNo(raw: string): string | null {
   const m = /^([A-Z]{3}[UJZ])(\d{6})(\d)$/.exec(raw.toUpperCase().replace(/[\s.-]/g, ''));
@@ -35,60 +24,19 @@ export function containerCheckDigit(containerNo: string): number {
   return (sum % 11) % 10;
 }
 
-const sizeOf = (cell: string): ContainerSize | null => {
-  const s = cell.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (/^40(HC|HQ)$/.test(s)) return '40HC';
-  if (/^40(STD|ST|GP|DV)?$/.test(s)) return '40STD';
-  if (/^20(STD|ST|GP|DV)?$/.test(s)) return '20STD';
-  return null;
-};
-
-/** Pasted text: one per line, or separated by commas, semicolons or tabs. */
-export function parseContainerPaste(text: string, size: ContainerSize = '40HC'): ContainerEntry[] {
-  return text
-    .split(/[\n\r,;\t]+/)
-    .map(s => s.trim())
-    .filter(Boolean)
-    .map(containerNo => ({ containerNo, size }));
-}
-
-/** CSV: container no. in the first column, size in any later one. A header row is skipped. */
-export function parseContainerCsv(text: string): ContainerEntry[] {
-  return text
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map(line => line.split(/[,;\t]/).map(c => c.trim().replace(/^"|"$/g, '')))
-    .filter((cells, i) => cells[0] && !(i === 0 && !/\d/.test(cells[0])))
-    .map(cells => ({
-      containerNo: cells[0]!,
-      size: cells.slice(1).map(sizeOf).find(Boolean) ?? '40HC',
-    }));
-}
-
-export function checkContainers(
-  entries: ContainerEntry[],
-  taken: ReadonlySet<string> = new Set(),
-): CheckedContainer[] {
-  const firstRow = new Map<string, number>();
-  return entries.map((e, i) => {
-    const row = i + 1;
-    const no = normalizeContainerNo(e.containerNo);
-    if (!no) {
-      return { ...e, row, error: 'Must be 4 letters + 6 digits + check digit', warning: null };
-    }
-    const seen = firstRow.get(no);
-    if (seen === undefined) firstRow.set(no, row);
-    const expected = containerCheckDigit(no);
-    return {
-      ...e,
-      containerNo: no,
-      row,
-      error: seen !== undefined
-        ? `Already on row ${seen}`
-        : taken.has(no)
-          ? 'Already on an open job'
-          : null,
-      warning: expected === Number(no.at(-1)) ? null : `Check digit should be ${expected}`,
-    };
-  });
+/**
+ * One typed container number. Empty is fine: the number may not be known until pickup.
+ * `taken` says where each number is already in use.
+ */
+export function checkContainerNo(
+  raw: string,
+  taken: ReadonlyMap<string, string> = new Map(),
+): { containerNo: string; error: string | null; warning: string | null } {
+  if (!raw.trim()) return { containerNo: '', error: null, warning: null };
+  const no = normalizeContainerNo(raw);
+  if (!no) return { containerNo: raw, error: 'Must be 4 letters + 6 digits + check digit', warning: null };
+  const where = taken.get(no);
+  if (where) return { containerNo: no, error: `${no} is already on ${where}`, warning: null };
+  const digit = containerCheckDigit(no);
+  return { containerNo: no, error: null, warning: no.endsWith(String(digit)) ? null : `Check digit should be ${digit}` };
 }
